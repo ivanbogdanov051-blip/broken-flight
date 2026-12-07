@@ -3,6 +3,7 @@ Object.assign(G.settings, store.get('settings', {}));
 G.profile = Object.assign({ name: 'Pilot' + (100 + Math.random() * 900 | 0), color: '#ffffff' }, store.get('profile', {}));
 import './render.js';
 import './world.js';
+import './guard.js';
 import './fx.js';
 import './audio.js';
 import { initActors, beginDraw, endDraw } from './actor.js';
@@ -11,12 +12,13 @@ import './net.js';
 import './bots.js';
 import './player.js';
 import './ui.js';
+import './touch.js';
 
 const W = G.world, R = G.render, $ = id => document.getElementById(id), STEP = 1 / 60;
-window.G = G;                                              // handy in the console
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.G = G;   // for debugging on your own computer only
 
 G.onHurt = (a, d, by) => { if (a === G.me) { if (d > 4) { G.player.shake = Math.min(2, G.player.shake + d * .03); G.sfx('hit', a.pos, .7); } } else if (a.kind === 'bot' && by) G.bots.hurt(a, by); };
-G.onDeath = (a, by, how) => { const m = { k: 'kill', id: a.id, by, how }; G.net.relay(m); G.onMsg(m); if (a === G.me) G.player.died(by, how); else if (a.kind === 'bot') G.bots.died(a, by); };
+G.onDeath = (a, by, how) => { G.net.toHost({ k: 'kill', by, how }, a); if (a === G.me) G.player.died(by, how); else if (a.kind === 'bot') G.bots.died(a, by); };
 
 G.startGame = () => {
   if (G.playing) return; G.profile.name = G.net.cleanName($('name').value || G.profile.name); store.set('profile', G.profile);

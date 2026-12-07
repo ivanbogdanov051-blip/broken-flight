@@ -6,6 +6,8 @@ Multiplayer ragdoll jetpack chaos in the browser. You are a stack of boxes with 
 - Full ragdolls: crash too hard and you go limp, and the jetpack still works while you do
 - Buildings collapse when you knock out what holds them up
 - One public world that everyone joins automatically
+- Nobody owns the world, and every browser checks the others for cheating
+- Works with keyboard and mouse, or on phones and tablets
 - No build step, no server, no accounts
 
 ## Play locally
@@ -44,6 +46,10 @@ Add `?room=anything` to the link for a separate private world.
 | 1–0, wheel | Pick a slot (press a number twice for the second row) |
 | Tab / Esc | Inventory / settings |
 
+### On a phone
+
+Left thumb moves (push all the way to sprint), right thumb looks. Dragging on a button also looks around, so you can steer while you hold **Jet** or **Boost**. Tap a slot to hold that item. Hold **Grab** to vacuum up loot or pick a lock. **Shape** and **Turn** appear when you hold something you can build with.
+
 ## Rules
 
 - You carry 20 objects. When you die or leave, all of them fall to the floor.
@@ -54,11 +60,24 @@ Add `?room=anything` to the link for a separate private world.
 
 ## How multiplayer works
 
-There is no game server. The first player's browser hosts the world, and the others connect to it with [PeerJS](https://peerjs.com), using its free public broker to find each other. If the host leaves, another player takes over within a few seconds.
+There is no game server and no host who owns the world. Players connect directly to each other with [PeerJS](https://peerjs.com), using its free public broker to find each other, and every browser keeps a full copy of the world.
 
-Every player's browser keeps a copy of all bases and chests. When someone joins, their copy is merged into the live world, so a base survives as long as at least one person who has seen it comes back. Bases are not stored in the cloud: if you clear your browser data and nobody else remembers your base, it is gone. To keep the world running around the clock, leave the game open in a tab on any computer.
+Some things need one answer, such as who grabbed an item first, so one browser acts as referee. The job moves to another player every five minutes, or within seconds if the referee leaves. Computers are picked before phones.
 
-Because players host each other, a determined cheater can cheat. A world holds about 20 players; extra players go to a second one.
+Every browser also saves all bases and chests. When someone joins, what they remember is added to the live world, so a base survives as long as one person who has seen it comes back. Bases are not stored in the cloud: if you clear your browser data and nobody else remembers your base, it is gone. The world only runs while someone has it open. To keep it running around the clock, leave the game open in a tab on any computer.
+
+A world holds 16 players; extra players go to another one.
+
+## Fair play
+
+- Each player has a secret key in their browser, so nobody can pose as you or open your doors.
+- All players share a ledger of who carries what. Items that were never picked up cannot be used, thrown or stored.
+- Speed, reach, damage, explosions, lock picking and health are checked by the other players.
+- The referee is checked the same way: loot from nowhere or bases broken from afar count as cheating.
+- When more than half of the other players catch someone cheating, that player is removed for 30 minutes.
+- Saved worlds are sealed. A save that was edited by hand is ignored.
+
+Without a server this cannot be perfect. Aim bots and seeing through walls cannot be detected, several cheaters together can outvote honest players, and a skilled programmer can fake what they did while playing alone.
 
 ## Code
 
@@ -70,8 +89,10 @@ Because players host each other, a determined cheater can cheat. A world holds a
 | `js/actor.js` | Movement, crashing, ragdolls, animation |
 | `js/combat.js` | Hitting, throwing, explosions, traps |
 | `js/bots.js` | Bot behavior |
-| `js/net.js` | Hosting, joining, syncing |
+| `js/net.js` | Connections, referee, votes, syncing |
+| `js/guard.js` | Anti-cheat checks |
 | `js/player.js` | Input, camera, inventory, building |
+| `js/touch.js` | Phone controls |
 | `js/render.js`, `js/fx.js` | Graphics and particles |
 
-`lib/` contains bundled copies of [three.js](https://threejs.org) (MIT), [Rapier](https://rapier.rs) (Apache-2.0) and [PeerJS](https://peerjs.com) (MIT). To upgrade them, run `npm install` and `npm run vendor`.
+`lib/` contains bundled copies of [three.js](https://threejs.org) (MIT), [Rapier](https://rapier.rs) (Apache-2.0), [PeerJS](https://peerjs.com) (MIT) and [noble-curves](https://github.com/paulmillr/noble-curves) (MIT). To upgrade them, run `npm install` and `npm run vendor`.

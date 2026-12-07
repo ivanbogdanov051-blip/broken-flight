@@ -221,7 +221,7 @@ export const rareType = (r = Math.random) => bRare(r());
 
 export function describe(i) {
   const t = T[i], s = [];
-  if (t.k === 'wall') s.push(`${t.hp} HP`, t.cls === 'edge' ? 'click to build' : 'click to build');
+  if (t.k === 'wall') s.push(`${t.hp} HP`, 'click to build');
   else if (t.k === 'trap') s.push(t.tdmg ? `${t.tdmg} trap damage` : 'launches anyone', 'click to place');
   else if (t.k === 'chest') s.push('keeps your loot safe', 'click to place');
   else {

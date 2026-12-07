@@ -5,19 +5,21 @@ import { T, GEO } from './catalog.js';
 const W = G.world, C = G.combat = { proj: [] };
 
 // Deal damage to any actor, wherever it is simulated.
-C.hit = (to, dmg, imp, by, how, fx, rag = 0) => {
-  if (to.dead) return; const p = to.pos; G.fx.hit(p.x, p.y + .3, p.z, dmg > 30, to.color); G.sfx('hit', p); if (by === G.me?.id) G.ui.marker(dmg, p);
-  if (to.sim) C.take(to, { d: dmg, i: imp, by, how, fx, r: rag }); else G.net.relay({ k: 'hit', to: to.id, d: Math.round(dmg), i: imp.map(r2), by, how, fx, r: rag });
+// w: how (m melee, t thrown, s slam, r ram); ty: the item used
+C.hit = (to, dmg, imp, by, w, ty = -1, rag = 0) => {
+  if (to.dead || to.idle) return; const p = to.pos; G.fx.hit(p.x, p.y + .3, p.z, dmg > 30, to.color); G.sfx('hit', p); if (by === G.me) G.ui.marker(dmg, p);
+  const m = { k: 'hit', to: to.id, w, t: ty, d: Math.round(dmg), i: imp.map(r2), r: rag }; if (to.sim) C.take(to, { ...m, by: by.id }); else G.net.toHost(m, by);
 };
-C.take = (a, m) => { const i = m.i || [0, 0, 0]; a.knock(clamp(i[0], -60, 60), clamp(i[1], -60, 60), clamp(i[2], -60, 60), clamp(+m.r || 0, 0, 4)); a.hurt(clamp(+m.d || 0, 0, 400), m.by, m.how, m.fx); };
+const HOW = m => { const n = T[m.t]?.name; return m.w === 't' ? `a flying ${n}` : m.w === 's' ? 'a ground slam' : m.w === 'r' ? 'a full-speed body slam' : n ? `a ${n}` : 'bare fists'; };
+C.take = (a, m) => { const i = m.i || [0, 0, 0]; a.knock(clamp(i[0], -60, 60), clamp(i[1], -60, 60), clamp(i[2], -60, 60), clamp(+m.r || 0, 0, 4)); a.hurt(clamp(+m.d || 0, 0, 400), m.by, HOW(m), m.w === 'm' || m.w === 't' ? T[m.t]?.fx : ''); };
 
 // dir: unit look vector
 C.swing = (a, dir, from) => {
-  const t = T[a.held], dmg = t ? t.dmg : 13, reach = t?.cat === 'weapon' ? 3.3 : 2.5, kn = (t?.knock || 1) * 9; a.swing = 1; a.swn++; a.emote = 0; G.sfx('swing', a.pos); const mv = hyp(a.vel.x, a.vel.y, a.vel.z), k = 1 + clamp((mv - 8) / 40, 0, 1.2);
+  const ty = a.held, t = T[ty], dmg = t ? t.dmg : 13, reach = t?.cat === 'weapon' ? 3.3 : 2.5, kn = (t?.knock || 1) * 9; a.swing = 1; a.swn++; a.emote = 0; G.sfx('swing', a.pos); const mv = hyp(a.vel.x, a.vel.y, a.vel.z), k = 1 + clamp((mv - 8) / 40, 0, 1.2);
   W.later.push({ t: G.time + .1, f: () => {
     if (a.dead) return; const p = a.pos; let best = null, bd = 9;
-    for (const o of G.actors.values()) { if (o === a || o.dead) continue; const dx = o.pos.x - p.x, dy = o.pos.y - p.y, dz = o.pos.z - p.z, d = hyp(dx, dy, dz); if (d > reach + .4 || (dx * dir.x + dy * dir.y + dz * dir.z) / (d || 1) < .3) continue; if (d < bd) { bd = d; best = o; } }
-    if (best) { const heavy = kn > 12 || dmg * k > 40; return C.hit(best, dmg * k * rand(.9, 1.1), [dir.x * kn + a.vel.x * .3, 4 + kn * .35, dir.z * kn + a.vel.z * .3], a.id, t ? `a ${t.name}` : 'bare fists', t?.fx, heavy ? 1.2 : 0); }
+    for (const o of G.actors.values()) { if (o === a || o.dead || o.idle) continue; const dx = o.pos.x - p.x, dy = o.pos.y - p.y, dz = o.pos.z - p.z, d = hyp(dx, dy, dz); if (d > reach + .4 || (dx * dir.x + dy * dir.y + dz * dir.z) / (d || 1) < .3) continue; if (d < bd) { bd = d; best = o; } }
+    if (best) { const heavy = kn > 12 || dmg * k > 40; return C.hit(best, dmg * k * rand(.9, 1.1), [dir.x * kn + a.vel.x * .3, 4 + kn * .35, dir.z * kn + a.vel.z * .3], a, 'm', ty, heavy ? 1.2 : 0); }
     const h = W.ray(from || { x: p.x, y: p.y + .5, z: p.z }, dir, from ? reach + 8 : reach + .6);
     if (h?.p && hyp(h.x - p.x, h.y - p.y, h.z - p.z) < reach + 1.2) { const hp = h.p, hit = dmg * k * (t?.brk || 1) * 1.15; G.fx.hit(h.x, h.y, h.z, false, T[hp.t].col); G.sfx(T[hp.t].mat[2] > .3 ? 'metal' : 'hit', h, .6); G.shake(p, .12); W.hurt(hp, hit, [r2(dir.x * .5), r2(dir.y * .5), r2(dir.z * .5)], a.pid); if (a === G.me) G.ui.marker(0); }
     for (const it of W.items.values()) if (Math.abs(it.x - p.x) < reach && Math.abs(it.z - p.z) < reach && Math.abs(it.y - p.y) < 2) { const dx = it.x - p.x, dz = it.z - p.z; if (dx * dir.x + dz * dir.z > 0) it.b.applyImpulse({ x: dir.x * 30, y: 18, z: dir.z * 30 }, true); }
@@ -26,11 +28,12 @@ C.swing = (a, dir, from) => {
 
 C.throw = (a, type, dir) => {
   const t = T[type], s = 36 * Math.min(t.thr, 1.5) / (1 + t.m * .008), p = a.pos, id = newId(); a.swing = .75; a.swn++; G.sfx('throw', p);
-  W.spawnMany([{ id, t: type, x: p.x + dir.x * 1.1, y: p.y + .65 + dir.y * .8, z: p.z + dir.z * 1.1, vx: dir.x * s + a.vel.x, vy: dir.y * s + 2 + a.vel.y * .7, vz: dir.z * s + a.vel.z, by: a.id }]);
+  W.spawnMany([{ id, t: type, x: p.x + dir.x * 1.1, y: p.y + .65 + dir.y * .8, z: p.z + dir.z * 1.1, vx: dir.x * s + a.vel.x, vy: dir.y * s + 2 + a.vel.y * .7, vz: dir.z * s + a.vel.z, by: a.id }], a);
   const it = W.items.get(id); if (it) { if (t.fly) it.b.setGravityScale(.05, true); C.proj.push({ it, a, t: G.time, px: it.x, py: it.y, pz: it.z }); }
 };
 
-C.explode = (x, y, z, r, dmg, by, how) => { const m = { k: 'boom', x: r2(x), y: r2(y), z: r2(z), r: r2(r), d: Math.round(dmg), by, how }; G.net.relay(m); C.boom(m); };
+// src: { it: item id } for a thrown bomb, { id: piece id } for a mine. The referee looks up how strong it is.
+C.explode = (x, y, z, src, a, r, d, how) => { G.net.toHost({ k: 'boom', x: r2(x), y: r2(y), z: r2(z), ...src }, a); if (!G.auth) { if (src.it) W.unspawn(src.it); C.boom({ x, y, z, r, d, by: src.it ? a.id : 0, how }); } };
 C.boom = m => {                                             // runs everywhere; each machine applies it to what it simulates
   const r = clamp(+m.r || 0, 0, 16), d = clamp(+m.d || 0, 0, 400); G.fx.boom(m.x, m.y, m.z, r);
   for (const a of G.actors.values()) { if (!a.sim || a.dead) continue; const dx = a.pos.x - m.x, dy = a.pos.y - m.y, dz = a.pos.z - m.z, l = hyp(dx, dy, dz); if (l > r * 1.25) continue; const k = 1 - l / (r * 1.4), q = 26 * k / (l + .4); a.knock(dx * q, Math.abs(dy) * q + 13 * k, dz * q, 1.2 + k); a.hurt(d * k, m.by, m.how || 'an explosion'); }
@@ -42,31 +45,30 @@ C.boom = m => {                                             // runs everywhere; 
 
 C.slam = (a, p) => {
   G.fx.ring(p.x, p.y - .7, p.z, 9, 0xfff0d0, .45); G.fx.dust(p.x, p.y - .7, p.z, 26, 1.8, 0xb5b0a8, 11, .5, 1.6); G.fx.sparks(p.x, p.y - .6, p.z, 20); G.sfx('boom', p, .6); G.shake(p, 1.1);
-  for (const o of G.actors.values()) { if (o === a) continue; const dx = o.pos.x - p.x, dz = o.pos.z - p.z, d = hyp(dx, o.pos.y - p.y, dz); if (d < 6.5) C.hit(o, 30 * (1 - d / 8), [dx / (d + .3) * 14, 13, dz / (d + .3) * 14], a.id, 'a ground slam', '', 1.3); }
+  for (const o of G.actors.values()) { if (o === a) continue; const dx = o.pos.x - p.x, dz = o.pos.z - p.z, d = hyp(dx, o.pos.y - p.y, dz); if (d < 6.5) C.hit(o, 30 * (1 - d / 8), [dx / (d + .3) * 14, 13, dz / (d + .3) * 14], a, 's', -1, 1.3); }
   const l = []; W.near(p.x, p.z, 5, q => { const c = W.centre(q); if (q.o !== a.pid && hyp(c.x - p.x, c.y - p.y, c.z - p.z) < 5) l.push(q); }); for (const q of l) W.hurt(q, 70, [0, -.3, 0], a.pid);
   for (const it of W.items.values()) if (hyp(it.x - p.x, it.y - p.y, it.z - p.z) < 7) it.b.applyImpulse({ x: 0, y: T[it.t].m * 6, z: 0 }, true);
 };
 
-const useUp = it => { if (G.auth) { W.unspawn(it.id); G.net.cast({ k: 'itx', id: it.id }); } else { W.unspawn(it.id); G.net.toHost({ k: 'eat', id: it.id }); } };
 C.step = dt => {
   for (let i = C.proj.length - 1; i >= 0; i--) {
     const q = C.proj[i], it = q.it, t = T[it.t], end = () => C.proj.splice(i, 1); if (!W.items.has(it.id)) { end(); continue; }
     const p = it.b.translation(), v = it.b.linvel(), s = hyp(v.x, v.y, v.z), age = G.time - q.t, dx = p.x - q.px, dy = p.y - q.py, dz = p.z - q.pz, L = hyp(dx, dy, dz) || .001; let boom = t.boom && age > 2.6, done = !t.boom && (age > 4 || (s < 7 && age > .2));
     if (t.boom) G.fx.fire(p.x, p.y + .2, p.z, 0, 1, 0, .4); else if (s > 14) G.fx.streak(p, { x: 0, y: 0, z: 0 });
-    for (const o of G.actors.values()) { if (o.dead || (o === q.a && age < .6) || o === q.a) continue; const k = clamp(((o.pos.x - q.px) * dx + (o.pos.y - q.py) * dy + (o.pos.z - q.pz) * dz) / (L * L), 0, 1); if (hyp(q.px + dx * k - o.pos.x, (q.py + dy * k - o.pos.y) * .6, q.pz + dz * k - o.pos.z) < 1) { if (t.boom) boom = true; else if (s > 8) { const n = t.knock * 9; C.hit(o, t.dmg * clamp(s / 30, .4, 2) * t.thr, [v.x / s * n, 5, v.z / s * n], q.a.id, `a flying ${t.name}`, t.fx, t.m > 9 || s > 40 ? 1.2 : .5); it.b.setLinvel({ x: -v.x * .15, y: 4, z: -v.z * .15 }, true); done = true; } break; } }
+    for (const o of G.actors.values()) { if (o.dead || (o === q.a && age < .6) || o === q.a) continue; const k = clamp(((o.pos.x - q.px) * dx + (o.pos.y - q.py) * dy + (o.pos.z - q.pz) * dz) / (L * L), 0, 1); if (hyp(q.px + dx * k - o.pos.x, (q.py + dy * k - o.pos.y) * .6, q.pz + dz * k - o.pos.z) < 1) { if (t.boom) boom = true; else if (s > 8) { const n = t.knock * 9; C.hit(o, t.dmg * clamp(s / 30, .4, 2) * t.thr, [v.x / s * n, 5, v.z / s * n], q.a, 't', it.t, t.m > 9 || s > 40 ? 1.2 : .5); it.b.setLinvel({ x: -v.x * .15, y: 4, z: -v.z * .15 }, true); done = true; } break; } }
     if (!done && !boom && s > 6) { const h = W.ray({ x: p.x, y: p.y, z: p.z }, { x: v.x / s, y: v.y / s, z: v.z / s }, s * dt * 1.5 + .45, t.cat === 'weapon' ? undefined : undefined); if (h) { if (h.p && !t.boom) { W.hurt(h.p, t.dmg * t.brk * s / 16 * (1 + t.m * .04), [r2(v.x / s * .6), 0, r2(v.z / s * .6)], q.a.pid); G.fx.hit(h.x, h.y, h.z, true, T[h.p.t].col); done = true; } else if (t.boom && (h.p || age > .15)) boom = true; } }
-    q.px = p.x; q.py = p.y; q.pz = p.z; if (boom) { end(); useUp(it); C.explode(p.x, p.y, p.z, t.boom, t.dmg, q.a.id, `an exploding ${t.name}`); } else if (done) end();
+    q.px = p.x; q.py = p.y; q.pz = p.z; if (boom) { end(); C.explode(p.x, p.y, p.z, { it: it.id }, q.a, t.boom, t.dmg, `an exploding ${t.name}`); } else if (done) end();
   }
   for (const a of G.actors.values()) if (a.sim && !a.dead) { ram(a); traps(a, dt); }
 };
 
 function ram(a) {                                           // flying into people
   const v = a.vel, s = hyp(v.x, v.y, v.z); if (s < 17 || a.ramT > G.time) return;
-  for (const o of G.actors.values()) { if (o === a || o.dead) continue; const dx = o.pos.x - a.pos.x, dy = o.pos.y - a.pos.y, dz = o.pos.z - a.pos.z; if (hyp(dx, dy * .7, dz) > 1.5) continue; const rel = hyp(v.x - o.vel.x, v.y - o.vel.y, v.z - o.vel.z); if (rel < 15 || dx * v.x + dy * v.y + dz * v.z < 0) continue; a.ramT = G.time + .7; a.noCrash = G.time + .3; C.hit(o, rel * .75 * (1 + a.mods.ram), [v.x * .7, 6 + Math.abs(v.y) * .3, v.z * .7], a.id, 'a full-speed body slam', '', 1.6); a.hurt(rel * .12, null, 'a collision'); if (Math.random() < .35) a.flop(.7); return; }
+  for (const o of G.actors.values()) { if (o === a || o.dead || o.idle) continue; const dx = o.pos.x - a.pos.x, dy = o.pos.y - a.pos.y, dz = o.pos.z - a.pos.z; if (hyp(dx, dy * .7, dz) > 1.5) continue; const rel = hyp(v.x - o.vel.x, v.y - o.vel.y, v.z - o.vel.z); if (rel < 15 || dx * v.x + dy * v.y + dz * v.z < 0) continue; a.ramT = G.time + .7; a.noCrash = G.time + .3; C.hit(o, rel * .75 * (1 + a.mods.ram), [v.x * .7, 6 + Math.abs(v.y) * .3, v.z * .7], a, 'r', -1, 1.6); a.hurt(rel * .12, null, 'a collision'); if (Math.random() < .35) a.flop(.7); return; }
 }
 
 // ---------- traps act on whoever this machine simulates ----------
-const tell = (p, a, f) => { trapFx(p, a.pos, f); G.net.relay({ k: 'tfx', id: p.id, x: r2(a.pos.x), y: r2(a.pos.y), z: r2(a.pos.z), f }); };
+const tell = (p, a, f) => { trapFx(p, a.pos, f); G.net.toHost({ k: 'tfx', id: p.id, x: r2(a.pos.x), y: r2(a.pos.y), z: r2(a.pos.z) }, a); };
 const trapFx = C.trapFx = (p, q, f) => {
   const g = T[p.t].g, x = p.x, y = p.y, z = p.z;
   if (g === 'flamer') { for (let i = 0; i < 12; i++) G.fx.fire(x + rand(-.2, .2), y + .6, z + rand(-.2, .2), rand(-1.6, 1.6), rand(7, 15), rand(-1.6, 1.6), rand(.7, 1.5), 0xff7a22, .5); G.render.flash(x, y + 2, z, 60); }
@@ -88,7 +90,7 @@ function traps(a, dt) {
     if (g === 'spikes') { if (on && ready) { wait(.8); tell(p, a); a.knock(dx * 3, 9, dz * 3); a.hurt(t.tdmg, by, who); } }
     else if (g === 'saw') { if (r < 1.35 && dy < 1 && dy > -.6 && ready) { wait(.7); tell(p, a); a.knock(dz * 10, 9, -dx * 10, 1.1); a.hurt(t.tdmg, by, who); } }
     else if (g === 'flamer') { if (r < 1.5 && dy > -.6 && dy < 5 && ready) { wait(.3); tell(p, a); a.hurt(t.tdmg * .3, by, who, 'burn'); } }
-    else if (g === 'mine') { if (r < 1.1 && dy < 1.2 && dy > -.6 && ready) { wait(9); C.explode(p.x, p.y + .2, p.z, 4.5 + t.tier * .8, t.tdmg, null, who); W.hurt(p, 1e5, [0, 1, 0], null); } }
+    else if (g === 'mine') { if (r < 1.1 && dy < 1.2 && dy > -.6 && ready) { wait(9); C.explode(p.x, p.y + .2, p.z, { id: p.id }, a, 4.5 + t.tier * .8, t.tdmg, who); } }
     else if (g === 'tesla') { if (hyp(dx, dy, dz) < 5 + t.tier && ready) { wait(1.5); tell(p, a); a.knock(dx * 1.5, 5, dz * 1.5, .9); a.hurt(t.tdmg, by, who); } }
     else if (g === 'laser') { if (r < 2.2 && dy > -1 && dy < 3 && ready) { wait(.7); tell(p, a); a.hurt(t.tdmg * .6, by, who, 'burn'); } }
     else if (g === 'glue') { if (on) { a.st.glue = G.time + .25 + t.tier * .1; if (ready) { wait(1); tell(p, a); a.hurt(t.tdmg * .3, by, who); } } }

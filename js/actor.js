@@ -144,7 +144,7 @@ export class Actor {
     for (let i = 0; i < 22; i++) G.fx.chunk(p.x, p.y + rand(-.5, .8), p.z, rand(-7, 7), rand(2, 10), rand(-7, 7), rand(.07, .17), this.color, 5);
   }
   revive(x, y, z) {
-    this.rag?.free(); this.rag = null; this.body.setEnabled(true); Object.assign(this, { dead: false, hp: 100, energy: 1, st: {}, ragT: 0, blend: 0, slam: false, god: G.time + 2, lastBy: null, lastHow: null });
+    this.rag?.free(); this.rag = null; this.life = (this.life || 0) + 1; this.body.setEnabled(true); Object.assign(this, { dead: false, hp: 100, energy: 1, st: {}, ragT: 0, blend: 0, slam: false, god: G.time + 2, lastBy: null, lastHow: null });
     this.teleport(x, y, z); this.ang.fill(0); this.av.fill(0);
   }
 
@@ -240,7 +240,7 @@ export class Actor {
   // ---------- remote state ----------
   pack() {
     const p = this.pos, v = this.vel, f = (this.grounded ? 1 : 0) | (this.jet ? 2 : 0) | (this.boost ? 4 : 0) | (this.rag ? 8 : 0) | (this.dead ? 16 : 0) | (this.run ? 32 : 0) | (this.slam ? 64 : 0);
-    return [this.id, r2(p.x), r2(p.y), r2(p.z), r2(v.x), r2(v.y), r2(v.z), r2(this.yaw), r2(this.pitch), f, Math.ceil(this.hp), this.held, this.emote, this.swn & 255];
+    return [this.id, r2(p.x), r2(p.y), r2(p.z), r2(v.x), r2(v.y), r2(v.z), r2(this.yaw), r2(this.pitch), f, Math.ceil(this.hp), this.held, this.emote, this.swn & 255, this.life || 0];
   }
   unpack(s) {
     if (this.sim) return; for (let i = 1; i < 14; i++) if (typeof s[i] !== 'number' || !isFinite(s[i])) return;
@@ -308,10 +308,10 @@ export class Actor {
     const p = this.pos;
     if (this.rag) this.rag.b.forEach((b, i) => { const t = b.translation(), q = b.rotation(); this.wp[i].set(t.x, t.y, t.z); this.wq[i].set(q.x, q.y, q.z, q.w); });
     else { this.pose(dt); if (this.blend > 0) { this.blend = Math.max(0, this.blend - dt * 2.2); const k = this.blend * this.blend * (3 - 2 * this.blend); for (let i = 0; i < 11; i++) { this.wp[i].lerp(this.bp[i], k); this.wq[i].slerp(this.bq[i], k); } } }
-    const d = hyp(p.x - f.x, p.y - f.y, p.z - f.z), tg = this.tag; tg.visible = this !== G.me && d < 130 && !this.dead;
+    const d = hyp(p.x - f.x, p.y - f.y, p.z - f.z), tg = this.tag; tg.visible = this !== G.me && d < 130 && !this.dead && !this.idle;
     if (tg.visible) { if (Math.abs(this.hp - this.tagHp) > 2) this.drawTag(); const s = clamp(d * .085, 1.5, 7); tg.scale.set(s, s * .375, 1); tg.position.set(p.x, this.wp[2].y + .42 + s * .16, p.z); tg.material.opacity = clamp((130 - d) / 40, 0, 1); }
     if (this.say && G.time > this.sayT) { this.say = null; this.drawTag(); }
-    if (d > 320 || used >= MAXA) return;
+    if (this.idle || d > 320 || used >= MAXA) return;
     const o = used++ * PER; this.flash = Math.max(0, this.flash - dt * 4); col.set(this.color); if (this.st.slow > G.time) col.lerp(dark.set(0x8fdcff), .6); if (this.flash) col.lerp(dark.set(0xff2a14), this.flash * .75); dark.copy(col).multiplyScalar(.55);
     for (let i = 0; i < 11; i++) { m4.compose(this.wp[i], this.wq[i], PARTS[i].sv); mesh.setMatrixAt(o + i, m4); mesh.setColorAt(o + i, col); }
     for (let i = 0; i < DECO.length; i++) { const e = DECO[i], k = e[0]; a1.copy(e[2]).applyQuaternion(this.wq[k]).add(this.wp[k]); m4.compose(a1, this.wq[k], e[1]); mesh.setMatrixAt(o + 11 + i, m4); mesh.setColorAt(o + 11 + i, e[3] || dark); }

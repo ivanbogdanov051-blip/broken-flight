@@ -2,7 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#2a2d31">
 <title>Broken Flight</title>
 <meta name="description" content="Multiplayer ragdoll jetpack chaos. Smash through buildings, steal loot, build a base that survives.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path fill='%23fff' stroke='%23222' stroke-width='2' d='M11 3h10v9H11zM9 13h14v10H9z'/><path fill='%23ff7a1a' d='M9 24h5l-2.5 7zM18 24h5l-2.5 7z'/></svg>">
@@ -13,7 +17,7 @@
 
 <main id="title">
   <form id="start" autocomplete="off">
-    <h1>Broken<br>Flight</h1>
+    <h1>Broken <br>Flight</h1>
     <p class="lead">Strap on a jetpack. Crash through everything. Build a base nobody can rob.</p>
     <div class="who">
       <div id="preview" aria-hidden="true"><b></b><i></i><u></u><u></u><s></s><s></s></div>
@@ -64,23 +68,39 @@
   </div>
 </div>
 
+<div id="pad" aria-label="Touch controls">
+  <div id="stick"><i></i></div>
+  <div id="tops"><button type="button" data-act="chat">Chat</button><button type="button" data-act="emotes">Emote</button><button type="button" data-act="menu">Menu</button></div>
+  <div id="ctx"><button type="button" data-act="back" hidden>Take back</button><button type="button" data-act="turn" hidden>Turn</button><button type="button" data-act="shape" hidden>Shape</button></div>
+  <div id="acts">
+    <button type="button" data-act="jet">Jet</button>
+    <button type="button" data-act="boost">Boost</button>
+    <button type="button" data-act="hit">Hit</button>
+    <button type="button" data-act="throw">Throw</button>
+    <button type="button" data-act="grab">Grab</button>
+    <button type="button" data-act="slam">Slam</button>
+    <button type="button" data-act="limp">Limp</button>
+  </div>
+</div>
+
 <section id="chest" class="panel" hidden aria-labelledby="chestTitle">
   <header><h2 id="chestTitle">Chest</h2><span id="chestInfo"></span><button type="button" id="closeChest">Close</button></header>
   <div id="chestGrid"></div>
   <footer><button type="button" id="putAll">Store everything</button><button type="button" id="takeAll">Take everything</button><span>Click items to move them</span></footer>
 </section>
 
-<section id="emote" class="panel" hidden aria-label="Emotes"><h2>Emotes</h2><div id="emos"></div></section>
+<section id="emote" class="panel" hidden aria-label="Emotes"><header><h2>Emotes</h2><button type="button" id="closeEmote">Close</button></header><div id="emos"></div></section>
 
 <section id="menu" class="panel" hidden aria-label="Paused">
   <h2>Paused</h2>
   <p>The world keeps moving while you are here.</p>
   <label>Quality <select data-set="quality"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
   <label>Volume <input type="range" min="0" max="1" step="0.05" data-set="volume"></label>
-  <label>Mouse speed <input type="range" min="0.2" max="3" step="0.1" data-set="sens"></label>
-  <label>Invert mouse <input type="checkbox" data-set="invert"></label>
+  <label class="onlytouch">Look speed <input type="range" min="0.3" max="2.5" step="0.1" data-set="touch"></label>
+  <label class="nottouch">Mouse speed <input type="range" min="0.2" max="3" step="0.1" data-set="sens"></label>
+  <label>Invert up and down <input type="checkbox" data-set="invert"></label>
   <label>Camera shake <input type="checkbox" data-set="shake"></label>
-  <p class="more"><kbd>X</kbd> take back your own walls &nbsp; <kbd>Q</kbd> drop &nbsp; <kbd>Tab</kbd> inventory &nbsp; <kbd>1</kbd>–<kbd>0</kbd> pick a slot (press twice for the second row)</p>
+  <p class="more nottouch"><kbd>X</kbd> take back your own walls &nbsp; <kbd>Q</kbd> drop &nbsp; <kbd>Tab</kbd> inventory &nbsp; <kbd>1</kbd>–<kbd>0</kbd> pick a slot (press twice for the second row)</p>
   <button type="button" id="resume">Keep flying</button>
 </section>
 
@@ -88,7 +108,7 @@
   <h2>Broken</h2>
   <p id="deadHow"></p>
   <p id="deadLoot"></p>
-  <button type="button" id="respawn">Respawn (Space)</button>
+  <button type="button" id="respawn">Respawn<span class="nottouch"> (Space)</span></button>
 </section>
 
 <noscript>Broken Flight needs JavaScript.</noscript>

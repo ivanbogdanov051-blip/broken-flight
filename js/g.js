@@ -1,12 +1,13 @@
 // Shared game state and small helpers. Every module hangs its public API on G.
 export const G = {
-  VERSION: 1,
-  auth: true,            // am I the simulation authority (host, or playing alone)?
+  VERSION: 2,
+  auth: true,            // am I the referee right now (or playing alone)?
+  mobile: matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent),
   actors: new Map(),     // id -> Actor (me, remote players, bots)
   me: null,
   time: 0,               // seconds since boot
   playing: false,
-  settings: { quality: 'auto', volume: 0.6, sens: 1, invert: false, shake: true },
+  settings: { quality: 'auto', volume: 0.6, sens: 1, touch: 1, invert: false, shake: true },
 };
 
 export const CELL = 4;          // everything that is built sits on a 4 m grid

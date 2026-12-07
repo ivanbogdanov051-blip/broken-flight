@@ -177,10 +177,10 @@ R.init = canvas => {
   R.setTime(.32); R.apply(); addEventListener('resize', R.apply);
 };
 
-const guess = () => { const g = R.r.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'), s = e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; return /RTX|GTX|RX d|Apple M/i.test(s) ? 'high' : 'medium'; };
+const guess = () => { if (G.mobile) return 'low'; const g = R.r.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'), s = e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; return /RTX|GTX|RX d|Apple M/i.test(s) ? 'high' : 'medium'; };
 R.apply = () => {                                       // (re)build everything that depends on quality or size
   const q = G.settings.quality, Q = R.q = QUALITY[q] || QUALITY[R.auto || (R.auto = store.get('tier', null) || guess())], w = innerWidth, h = innerHeight;
-  R.scale = R.scale || 1; const pr = Math.min(devicePixelRatio, Q.pr) * R.scale;
+  R.scale = R.scale || 1; const pr = Math.min(devicePixelRatio, G.mobile ? Math.max(Q.pr, 1.3) : Q.pr) * R.scale;
   R.r.setPixelRatio(pr); R.r.setSize(w, h); R.cam.aspect = w / h; R.cam.updateProjectionMatrix();
   R.sun.castShadow = Q.shadow > 0; if (Q.shadow && R.sun.shadow.mapSize.x !== Q.shadow) { R.sun.shadow.mapSize.set(Q.shadow, Q.shadow); if (R.sun.shadow.map) { R.sun.shadow.map.dispose(); R.sun.shadow.map = null; } }
   R.composer?.renderTarget1.dispose(); R.composer?.renderTarget2.dispose(); R.bloom?.dispose?.();

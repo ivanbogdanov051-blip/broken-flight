@@ -1,9 +1,10 @@
 // The local player: input, camera, inventory, building, looting.
 import * as THREE from '../lib/three.js';
 import { G, SLOTS, CELL, HALF, clamp, lerp, rand, hyp, r2, newId, angDiff } from './g.js';
-import { T, CHEST, BYNAME, wallType } from './catalog.js';
+import { T, wallType } from './catalog.js';
 import { keyOf, vertsOf } from './world.js';
 import { makeActor } from './actor.js';
+import { KIT } from './guard.js';
 
 const W = G.world, P = G.player = { inv: Array(SLOTS).fill(null), worn: new Set(), sel: 0, yaw: 0, pitch: -.1, rot: 0, pat: 0, ui: null, keys: {}, shake: 0, zoom: 6, target: null, hold: 0, cam: new THREE.Vector3(), ghost: [] };
 export const PATTERNS = ['Single', 'Row of 3', 'Stack of 3', 'Room', 'House'];
@@ -13,21 +14,22 @@ const OKC = new THREE.Color(.35, 1.1, .8), BADC = new THREE.Color(1.4, .18, .1);
 // ---------- inventory ----------
 P.types = () => P.inv.filter(t => t !== null);
 P.free = () => P.inv.indexOf(null);
-const changed = () => { const a = G.me; if (!a) return; const t = P.inv[P.sel]; a.held = t === null || P.worn.has(P.sel) ? -1 : t; G.net.sendInv(P.types()); G.ui.slots(); };
+const changed = () => { const a = G.me; if (!a) return; const t = P.inv[P.sel]; a.held = t === null || P.worn.has(P.sel) ? -1 : t; G.ui.slots(); };
 const rewear = () => { const a = G.me; a.worn = [...P.worn].map(i => P.inv[i]); a.refit(); G.net.sendInfo(); };
-P.receive = l => { const over = []; for (const t of l) { const i = P.inv[P.sel] === null ? P.sel : P.free(); if (i < 0 || !G.me || G.me.dead) over.push(t); else { P.inv[i] = t; G.ui.gained(t); } } if (over.length && G.me) { const p = G.me.pos; W.spawnMany(over.map(t => ({ t, x: p.x + rand(-.6, .6), y: p.y + .6, z: p.z + rand(-.6, .6), vx: rand(-3, 3), vy: 4, vz: rand(-3, 3) }))); G.ui.toast('Your 20 slots are full'); } G.sfx('pick'); changed(); };
+P.receive = l => { const over = []; for (const t of l) { const i = P.inv[P.sel] === null ? P.sel : P.free(); if (i < 0 || !G.me || G.me.dead) over.push(t); else { P.inv[i] = t; G.ui.gained(t); } } if (over.length && G.me) { const p = G.me.pos; W.spawnMany(over.map(t => ({ t, x: p.x + rand(-.6, .6), y: p.y + .6, z: p.z + rand(-.6, .6), vx: rand(-3, 3), vy: 4, vz: rand(-3, 3) })), G.me); if (!G.me.dead) G.ui.toast('Your 20 slots are full'); } G.sfx('pick'); changed(); };
+P.setInv = l => { const want = l.slice(); let wear = false; P.inv.forEach((t, i) => { if (t === null) return; const k = want.indexOf(t); if (k >= 0) want.splice(k, 1); else { P.inv[i] = null; wear = P.worn.delete(i) || wear; } }); for (const t of want) { const i = P.free(); if (i >= 0) P.inv[i] = t; } if (wear) rewear(); changed(); };   // what everyone agreed I carry
 P.remove = i => { const t = P.inv[i]; P.inv[i] = null; if (P.worn.delete(i)) rewear(); changed(); return t; };
 P.select = i => { P.sel = (i + SLOTS) % SLOTS; P.ghostKey = ''; changed(); G.ui.describe(); };
 P.swap = (i, j) => { if (i === j) return; const a = P.inv[i], wi = P.worn.has(i), wj = P.worn.has(j); P.inv[i] = P.inv[j]; P.inv[j] = a; P.worn.delete(i); P.worn.delete(j); if (wi) P.worn.add(j); if (wj) P.worn.add(i); changed(); };
 P.use = i => {                                             // wear or eat; returns true if the click was used up
   const t = T[P.inv[i]]; if (!t) return false; const a = G.me;
   if (t.wear) { if (P.worn.has(i)) P.worn.delete(i); else { for (const j of [...P.worn]) if (T[P.inv[j]].wear.slot === t.wear.slot) P.worn.delete(j); P.worn.add(i); } rewear(); G.sfx('wear', a.pos); changed(); return true; }
-  if (t.heal || t.rush) { if (t.heal) a.hp = Math.min(100, a.hp + t.heal); if (t.rush) a.st.rush = G.time + t.rush; a.st.burn = a.st.poison = 0; P.remove(i); G.sfx('eat', a.pos); G.fx.magic(a.pos.x, a.pos.y, a.pos.z, 18, t.rush ? 0x7ad0ff : 0x8fe388, 3); return true; }
+  if (t.heal || t.rush) { if (t.heal) a.hp = Math.min(100, a.hp + t.heal); if (t.rush) a.st.rush = G.time + t.rush; a.st.burn = a.st.poison = 0; G.net.toHost({ k: 'use', t: P.inv[i] }); P.remove(i); G.sfx('eat', a.pos); G.fx.magic(a.pos.x, a.pos.y, a.pos.z, 18, t.rush ? 0x7ad0ff : 0x8fe388, 3); return true; }
   return false;
 };
 const lookDir = () => dir.set(Math.sin(P.yaw) * Math.cos(P.pitch), Math.sin(P.pitch), Math.cos(P.yaw) * Math.cos(P.pitch));
 // from the hand towards whatever the crosshair covers
-const aim = () => { const c = G.render.cam.position, d = lookDir(), h = W.ray(c, d, 90), k = h ? h.d : 60, p = G.me.pos; let x = c.x + d.x * k, y = c.y + d.y * k, z = c.z + d.z * k; for (const a of G.actors.values()) { if (a === G.me || a.dead) continue; const vx = a.pos.x - c.x, vy = a.pos.y - c.y, vz = a.pos.z - c.z, t = vx * d.x + vy * d.y + vz * d.z; if (t > 3 && t < k && hyp(vx - d.x * t, vy - d.y * t, vz - d.z * t) < 1.1) { x = a.pos.x; y = a.pos.y + .2; z = a.pos.z; } } const l = hyp(x - p.x, y - p.y - .6, z - p.z) || 1; return { x: (x - p.x) / l, y: (y - p.y - .6) / l, z: (z - p.z) / l }; };
+const aim = () => { const c = G.render.cam.position, d = lookDir(), h = W.ray(c, d, 90), k = h ? h.d : 60, p = G.me.pos; let x = c.x + d.x * k, y = c.y + d.y * k, z = c.z + d.z * k; for (const a of G.actors.values()) { if (a === G.me || a.dead || a.idle) continue; const vx = a.pos.x - c.x, vy = a.pos.y - c.y, vz = a.pos.z - c.z, t = vx * d.x + vy * d.y + vz * d.z; if (t > 3 && t < k && hyp(vx - d.x * t, vy - d.y * t, vz - d.z * t) < 1.1) { x = a.pos.x; y = a.pos.y + .2; z = a.pos.z; } } const l = hyp(x - p.x, y - p.y - .6, z - p.z) || 1; return { x: (x - p.x) / l, y: (y - p.y - .6) / l, z: (z - p.z) / l }; };
 
 // ---------- life ----------
 P.spawn = () => {
@@ -37,15 +39,14 @@ P.spawn = () => {
     x = c.x; z = c.z; y = W.roofY(x, z) + 1.2; const R = W.R, cap = new R.Capsule(.5, .36);
     for (let i = 0; i < 12; i++) { const a = i * .55, d = 1.5 + (i > 5 ? .8 : 0), px = c.x + Math.cos(a) * d, pz = c.z + Math.sin(a) * d, py = c.y + 1; if (!W.w.intersectionWithShape({ x: px, y: py, z: pz }, { x: 0, y: 0, z: 0, w: 1 }, cap, undefined, ((0xffff << 16) | 1) >>> 0) && !W.ray({ x: px, y: py, z: pz }, { x: (c.x - px) / d, y: 0, z: (c.z - pz) / d }, d - .7)) { x = px; y = py; z = pz; break; } }
   }
-  let a = G.me; if (!a) { a = G.me = makeActor({ id: G.net.myId || G.net.pid + '.' + G.net.sid, pid: G.net.pid, name: G.profile.name, color: G.profile.color, kind: 'me', sim: true }); }
-  a.revive(x, y, z); if (!c) a.god = a.noCrash = G.time + 5; P.yaw = c ? Math.atan2(c.x - x, c.z - z) : rand(6); P.pitch = c ? -.1 : -.35; P.cam.set(x, y + 3, z); P.inv.fill(null); P.worn.clear(); a.worn = []; a.refit();
-  if (!c) { const w = t => BYNAME[t]; [CHEST, w('Plank Door Wall'), w('Plank Wall'), w('Plank Wall'), w('Plank Wall'), w('Plank Floor'), w('Wooden Bat')].forEach((t, i) => { P.inv[i] = t; }); G.ui.toast('You have a starter kit: pick a spot, press B until it says Room, and click to build'); } else G.ui.toast(`Back at your ${W.value(c) ? 'richest ' : ''}chest`);
+  let a = G.me; if (!a) { a = G.me = makeActor({ id: G.net.id, pid: G.net.pid, name: G.profile.name, color: G.profile.color, kind: 'me', sim: true, inv: [] }); }
+  a.revive(x, y, z); G.net.toHost({ k: 'spawn', n: a.life, name: G.profile.name }); if (!c) a.god = a.noCrash = G.time + 5; P.yaw = c ? Math.atan2(c.x - x, c.z - z) : rand(6); P.pitch = c ? -.1 : -.35; P.cam.set(x, y + 3, z); P.inv.fill(null); P.worn.clear(); a.worn = []; a.refit();
+  if (!c) { KIT.forEach((t, i) => { P.inv[i] = t; }); G.ui.toast(G.touch ? 'You have a starter kit: land somewhere, tap Shape until it says Room, then tap Build' : 'You have a starter kit: pick a spot, press B until it says Room, and click to build'); } else G.ui.toast(`Back at your ${W.value(c) ? 'richest ' : ''}chest`);
   P.sel = c ? 0 : 1; changed(); G.net.sendInfo(); G.ui.dead(null); P.setUi(null); P.keys = {}; P.tapJ = false;
 };
-P.synced = () => {};
 P.died = (by, how) => {                                    // everything you carried falls out
   const a = G.me, p = a.pos, l = P.types(); P.inv.fill(null); P.worn.clear(); a.worn = []; a.refit(); changed(); G.net.sendInfo();
-  if (l.length) W.spawnMany(l.map(t => ({ t, x: p.x + rand(-.8, .8), y: p.y + rand(.3, 1.6), z: p.z + rand(-.8, .8), vx: rand(-7, 7) + a.vel.x * .3, vy: rand(3, 10), vz: rand(-7, 7) + a.vel.z * .3 })));
+  if (l.length) W.spawnMany(l.map(t => ({ t, x: p.x + rand(-.8, .8), y: p.y + rand(.3, 1.6), z: p.z + rand(-.8, .8), vx: rand(-7, 7) + a.vel.x * .3, vy: rand(3, 10), vz: rand(-7, 7) + a.vel.z * .3 })), a);
   P.setUi(null); P.ghost = []; G.ui.dead(by ? `${G.nameOf(by)} got you with ${how}` : `Killed by ${how}`, l.length); P.shake = 1.5;
 };
 
@@ -111,31 +112,34 @@ function vacuum() {                                         // hold F: everythin
 P.openChest = p => { P.chest = p.id; P.setUi('chest'); G.sfx('door', p); };
 
 // ---------- input ----------
-P.setUi = u => { if (P.ui === u) return; const was = P.ui; P.ui = u; P.keys = {}; P.lmb = P.rmb = P.click = P.tapE = P.tapJ = false; G.ui.show(u); const cv = G.render.r.domElement; if (u) { if (document.pointerLockElement) { P.expect = true; document.exitPointerLock(); } } else if (G.playing && was !== undefined) try { cv.requestPointerLock()?.catch?.(() => {}); } catch { /* needs a click */ } };
+P.setUi = u => { if (P.ui === u) return; if (u) G.letGo?.(); const was = P.ui; P.ui = u; P.keys = {}; P.lmb = P.rmb = P.click = P.tapE = P.tapJ = false; G.ui.show(u); const cv = G.render.r.domElement; if (u) { if (document.pointerLockElement) { P.expect = true; document.exitPointerLock(); } } else if (G.playing && was !== undefined && !G.touch) try { cv.requestPointerLock()?.catch?.(() => {}); } catch { /* needs a click */ } };
 P.bind = cv => {
-  cv.addEventListener('mousedown', e => { if (!G.playing) return; G.audioStart(); if (P.ui) { if (P.ui !== 'menu') P.setUi(null); return; } if (document.pointerLockElement !== cv) { try { cv.requestPointerLock()?.catch?.(() => {}); } catch { /* ignored */ } if (!P.test) return; } if (e.button === 0) { P.lmb = P.click = true; P.rep = false; P.fireT = 0; } if (e.button === 2) P.rmb = true; });
+  cv.addEventListener('mousedown', e => { if (!G.playing || G.touch) return; G.audioStart(); if (P.ui) { if (P.ui !== 'menu') P.setUi(null); return; } if (document.pointerLockElement !== cv) { try { cv.requestPointerLock()?.catch?.(() => {}); } catch { /* ignored */ } if (!P.test) return; } if (e.button === 0) { P.lmb = P.click = true; P.rep = false; P.fireT = 0; } if (e.button === 2) P.rmb = true; });
   addEventListener('mouseup', e => { if (e.button === 0) P.lmb = false; }); addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('mousemove', e => { if (document.pointerLockElement !== cv) return; const s = .0022 * G.settings.sens; P.yaw -= clamp(e.movementX, -300, 300) * s; P.pitch = clamp(P.pitch - clamp(e.movementY, -300, 300) * s * (G.settings.invert ? -1 : 1), -1.45, 1.45); });
-  document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === cv; if (!on && G.playing && !P.ui && !P.expect && !G.me?.dead) P.setUi('menu'); P.expect = false; });
+  document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === cv; if (!on && G.playing && !P.ui && !P.expect && !G.me?.dead && !G.touch) P.setUi('menu'); P.expect = false; });
   addEventListener('wheel', e => { if (G.playing && !P.ui) P.select(P.sel + (e.deltaY > 0 ? 1 : -1)); }, { passive: true });
   addEventListener('blur', () => { P.keys = {}; P.lmb = P.rmb = false; });
   addEventListener('keyup', e => { P.keys[e.code] = false; });
   addEventListener('keydown', e => {
-    if (!G.playing) return; const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName); if (P.ui === 'chat') { if (e.code === 'Enter') { G.ui.sendChat(); P.setUi(null); } else if (e.code === 'Escape') P.setUi(null); e.stopPropagation(); return; } if (typing) return;
+    if (!G.playing) return; const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName); if (P.ui === 'chat') { if (e.key === 'Enter') { G.ui.sendChat(); P.setUi(null); } else if (e.code === 'Escape') P.setUi(null); e.stopPropagation(); return; } if (typing) return;
     if (['Tab', 'Space', 'Slash', 'Quote', 'F1'].includes(e.code)) e.preventDefault(); if (e.repeat) return; const c = e.code;
     if (P.ui) { if (c === 'Escape' || (c === 'Tab' && P.ui === 'inv') || (c === 'KeyE' && P.ui === 'chest') || (c === 'KeyV' && P.ui === 'emote')) P.setUi(null); else if (P.ui === 'emote' && /^Digit\d$/.test(c)) P.emote(+c[5] || 10); return; }
     P.keys[c] = true; if (c === 'KeyE') P.tapE = true; if (c === 'Space') P.tapJ = true; if (G.me?.dead) { if (c === 'Space' && G.time - G.me.deadT > 2) P.spawn(); if (c === 'Enter' || c === 'KeyT') { e.preventDefault(); P.setUi('chat'); } return; }
     if (c === 'Escape') P.setUi('menu'); else if (c === 'Tab') P.setUi('inv'); else if (c === 'KeyT' || c === 'Enter') { e.preventDefault(); P.setUi('chat'); } else if (c === 'KeyV') P.setUi('emote'); else if (/^Digit\d$/.test(c)) { const n = (+c[5] || 10) - 1; P.select(P.sel === n ? n + 10 : n); }
-    else if (c === 'KeyR') { P.rot = (P.rot + 1) & 3; } else if (c === 'KeyB') { P.pat = (P.pat + 1) % PATTERNS.length; G.ui.describe(); G.ui.toast('Build mode: ' + PATTERNS[P.pat]); } else if (c === 'KeyQ') { if (P.inv[P.sel] !== null) { const t = P.remove(P.sel), p = G.me.pos, d = lookDir(); W.spawnMany([{ t, x: p.x + d.x, y: p.y + .4, z: p.z + d.z, vx: d.x * 4 + G.me.vel.x, vy: 3, vz: d.z * 4 + G.me.vel.z }]); } }
-    else if (c === 'KeyX') { const p = P.target?.p; if (p?.o === G.net.pid) { if (p.c?.length) G.ui.toast('Empty the chest first'); else if (P.free() < 0) G.ui.toast('Your 20 slots are full'); else G.net.toHost({ k: 'reclaim', id: p.id }); } }
+    else if (c === 'KeyR') P.turn(); else if (c === 'KeyB') P.shape(); else if (c === 'KeyQ') { if (P.inv[P.sel] !== null) { const t = P.remove(P.sel), p = G.me.pos, d = lookDir(); W.spawnMany([{ t, x: p.x + d.x, y: p.y + .4, z: p.z + d.z, vx: d.x * 4 + G.me.vel.x, vy: 3, vz: d.z * 4 + G.me.vel.z }], G.me); } }
+    else if (c === 'KeyX') P.reclaim();
   });
 };
+P.turn = () => { P.rot = (P.rot + 1) & 3; };
+P.shape = () => { P.pat = (P.pat + 1) % PATTERNS.length; G.ui.describe(); G.ui.toast('Build mode: ' + PATTERNS[P.pat]); };
+P.reclaim = () => { const p = P.target?.p; if (p?.o !== G.net.pid) return; if (p.c?.length) G.ui.toast('Empty the chest first'); else if (P.free() < 0) G.ui.toast('Your 20 slots are full'); else G.net.toHost({ k: 'reclaim', id: p.id }); };
 P.emote = i => { if (G.me && !G.me.dead && !G.me.rag) { G.me.emote = i; G.me.emT = 0; } P.setUi(null); };
 
 // ---------- per physics step / per frame ----------
 P.step = () => {
-  const a = G.me, K = P.keys, I = a.inp; if (a.dead || P.ui) { I.x = I.z = 0; I.jump = I.sprint = I.slam = I.flop = false; return; } const f = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0), s = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0), l = Math.hypot(f, s) || 1, sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
-  I.x = (sy * f - cy * s) / l; I.z = (cy * f + sy * s) / l; I.jump = !!K.Space || P.tapJ; P.tapJ = false; I.sprint = !!(K.ShiftLeft || K.ShiftRight); I.slam = !!K.KeyC; I.flop = !!K.KeyG; if (!a.emote) a.yaw += angDiff(a.yaw, P.yaw) * .35; a.pitch = P.pitch;
+  const a = G.me, K = P.keys, I = a.inp; if (a.dead || P.ui) { I.x = I.z = 0; I.jump = I.sprint = I.slam = I.flop = false; return; } const j = P.stick, f = j ? -j.y : (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0), s = j ? j.x : (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0), l = j ? 1 : Math.hypot(f, s) || 1, sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
+  I.x = (sy * f - cy * s) / l; I.z = (cy * f + sy * s) / l; I.jump = !!K.Space || P.tapJ; P.tapJ = false; I.sprint = !!(K.ShiftLeft || K.ShiftRight || (j?.run && !I.jump)); I.slam = !!K.KeyC; I.flop = !!K.KeyG; if (!a.emote) a.yaw += angDiff(a.yaw, P.yaw) * .35; a.pitch = P.pitch;
 };
 let tgT = 0;
 P.frame = dt => {

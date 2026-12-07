@@ -12,6 +12,7 @@
   "type": "module",
   "devDependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
+    "@noble/curves": "^2.5.0",
     "esbuild": "^0.28.2",
     "peerjs": "^1.5.5",
     "puppeteer-core": "^26.0.0",

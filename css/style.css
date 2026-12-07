@@ -116,6 +116,40 @@ label { font-weight: 600; font-size: 13px; color: var(--dim); }
 #dead h2 { font: 900 clamp(64px, 12vw, 140px)/.9 var(--disp); text-transform: uppercase; letter-spacing: -.05em; color: var(--bad); text-shadow: 0 4px 0 #2b0905; }
 #dead p { font-size: 18px; font-weight: 600; } #dead button { margin-top: 14px; pointer-events: auto; background: var(--ink); color: #1d2023; padding: 12px 22px; font-size: 16px; }
 
+#emote header { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; }
+
+/* touch */
+#pad, .onlytouch { display: none !important; }
+html, body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; -webkit-touch-callout: none; -webkit-user-select: none; }
+#view { touch-action: none; }
+.touch { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-top, 0px); }
+.touch .onlytouch { display: flex !important; } .touch .nottouch, .touch kbd { display: none !important; }
+.touch.playing #pad { display: block !important; } .touch[data-ui]:not([data-ui=""]) #pad { display: none !important; }
+#pad button { position: absolute; touch-action: none; border-radius: 50%; padding: 0; background: rgba(24, 27, 31, .62); color: var(--ink); font-weight: 700; font-size: 13px; line-height: 1.05; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .28); -webkit-tap-highlight-color: transparent; }
+#pad button.on { background: rgba(240, 240, 236, .85); color: #1d2023; } #pad button.dim { opacity: .45; }
+#acts { position: fixed; right: calc(12px + var(--sr)); bottom: calc(12px + var(--sb)); }
+#acts [data-act=jet] { width: 86px; height: 86px; right: 0; bottom: 0; font-size: 18px; background: rgba(255, 122, 26, .78); color: #1b1206; }
+#acts [data-act=boost] { width: 68px; height: 68px; right: 94px; bottom: 0; font-size: 15px; background: rgba(255, 122, 26, .5); }
+#acts [data-act=hit] { width: 72px; height: 72px; right: 4px; bottom: 96px; font-size: 15px; }
+#acts [data-act=throw] { width: 56px; height: 56px; right: 84px; bottom: 76px; }
+#acts [data-act=grab] { width: 60px; height: 60px; right: 70px; bottom: 140px; }
+#acts [data-act=slam] { width: 46px; height: 46px; right: 148px; bottom: 72px; font-size: 12px; }
+#acts [data-act=limp] { width: 46px; height: 46px; right: 136px; bottom: 124px; font-size: 12px; }
+#tops, #ctx { position: fixed; right: calc(12px + var(--sr)); display: flex; gap: 6px; } #tops { top: calc(10px + var(--st)); } #ctx { top: calc(58px + var(--st)); }
+#tops button, #ctx button { position: static; border-radius: 4px; padding: 0 12px; height: 40px; box-shadow: none; } #ctx button { background: rgba(111, 210, 94, .78); color: #10200c; }
+#stick { position: fixed; left: calc(86px + var(--sl)); top: calc(100% - 92px - var(--sb)); width: 112px; height: 112px; margin: -56px; border-radius: 50%; background: rgba(24, 27, 31, .3); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .22); pointer-events: none; }
+#stick i { position: absolute; inset: 30px; border-radius: 50%; background: rgba(243, 242, 238, .5); } #stick.on i { background: rgba(243, 242, 238, .85); }
+.touch #bar { grid-template-columns: repeat(10, clamp(28px, 4.35vw, 42px)); gap: 3px; pointer-events: auto; touch-action: none; }
+.touch #sel { min-height: 20px; } .touch #sel b { font-size: 14px; } .touch #sel span { display: none; }
+.touch #dock { bottom: calc(8px + var(--sb)); } .touch #vitals { margin: 2px 0 5px; } .touch .meter { height: 16px; } .touch .meter span { line-height: 16px; font-size: 12px; } .touch .speed { width: 70px; }
+.touch #topleft { left: calc(12px + var(--sl)); top: calc(10px + var(--st)); } .touch #map { width: 92px; height: 92px; margin-bottom: 4px; } .touch #net { font-size: 12px; }
+.touch #board { display: none; } .touch #topright { top: calc(106px + var(--st)); right: calc(12px + var(--sr)); width: 220px; } .touch #feed { font-size: 12px; }
+.touch #chat { left: calc(116px + var(--sl)); top: calc(10px + var(--st)); bottom: auto; width: 32vw; display: flex; flex-direction: column-reverse; } .touch #log { font-size: 13px; } .touch #chatIn { font-size: 16px; margin: 0 0 6px; }
+.touch #gains { right: auto; left: 50%; bottom: 128px; transform: translateX(-50%); text-align: center; font-size: 13px; } .touch #toast { top: 60px; font-size: 14px; padding: 8px 14px; max-width: 44vw; } .touch #hint { top: calc(50% + 26px); font-size: 13px; padding: 5px 10px; }
+.touch .panel { touch-action: pan-y; } .touch .panel h2 { font-size: 18px; } .touch #chest footer span { display: none; } .touch #chest { top: 8px; transform: translateX(-50%); padding: 10px 14px; } .touch #chest header { margin-bottom: 8px; } .touch #chest footer { margin-top: 8px; } .touch #chestGrid { grid-template-columns: repeat(10, clamp(28px, 4.35vw, 42px)); gap: 3px; }
+.touch #emote, .touch #menu { top: 50%; } .touch #menu label { padding: 5px 0; } .touch #name { font-size: 17px; } .touch .sw { width: 30px; height: 30px; } .touch .keys { display: none; }
+@media (orientation: portrait) { .touch #acts { bottom: calc(150px + var(--sb)); } .touch #stick { top: calc(100% - 240px - var(--sb)); } .touch #bar, .touch #chestGrid { grid-template-columns: repeat(10, clamp(26px, 8.4vw, 42px)); } .touch #gains { bottom: 340px; } .touch #chat { top: calc(130px + var(--st)); left: 12px; width: 60vw; } .touch #toast { top: 24%; max-width: 88vw; width: max-content; } .touch #emos { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 900px) { .keys { display: none; } #topright { width: 180px; } #map { width: 110px; height: 110px; } }
 @media (max-height: 620px) { #start { margin: 0; } h1 { font-size: 56px; } .lead { margin: 10px 0; } }
+@media (max-height: 460px) { #title { padding: 14px calc(20px + env(safe-area-inset-left, 0px)); align-items: flex-start; } #start { width: min(640px, 100%); } h1 { font-size: 40px; } h1 br { display: none; } .lead { font-size: 15px; margin: 6px 0 10px; max-width: none; } .who { margin-bottom: 10px; } #go { padding: 12px; } #load, .status { margin-top: 6px; } }
 @media (prefers-reduced-motion: reduce) { .dmg, #gains div, #dead { animation-duration: .01s; animation-delay: 0s; } .dmg { opacity: 0; } }

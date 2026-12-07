@@ -90,12 +90,12 @@ W.centre = p => { const t = T[p.t]; return { x: p.x, y: p.y + centreY(t), z: p.z
 W.hurt = (p, amt, dir, by) => {
   if (!W.pieces.has(p.id) || !(amt > 0)) return false;
   const dead = p.hp - amt <= 0;
-  if (G.auth) W.hostHurt(p, amt, dir, by); else { G.net.toHost({ k: 'pdmg', id: p.id, d: Math.round(amt), v: dir, dead }); if (dead) W.shatter(p, dir); else { p.hp -= amt; W.dirty.add(T[p.t].g); } }
+  if (G.auth) W.hostHurt(p, amt, dir, by); else { G.net.toHost({ k: 'pdmg', id: p.id, d: Math.round(amt), v: dir, dead }); if (dead) { G.guard.owe(p); W.shatter(p, dir); } else { p.hp -= amt; W.dirty.add(T[p.t].g); } }
   return dead;
 };
-W.hostHurt = (p, amt, dir, by, force) => {
+W.hostHurt = (p, amt, dir, by) => {
   p.hp -= amt; if (p.nat) W.structs[p.s].t = Date.now(); else p.m = Date.now();
-  if (p.hp > 0 && !force) { W.dirty.add(T[p.t].g); G.net.cast({ k: 'php', id: p.id, hp: Math.round(p.hp) }); return; }
+  if (p.hp > 0) { W.dirty.add(T[p.t].g); G.net.cast({ k: 'php', id: p.id, hp: Math.round(p.hp) }); return; }
   if (p.o && by && by !== p.o) G.net.notify(p.o, T[p.t].k === 'chest' ? `${G.nameOf(by)} smashed your chest!` : `${G.nameOf(by)} broke into your base!`, 'alarm');
   W.hostBreak(p, dir);
 };
@@ -157,7 +157,8 @@ W.spawn = s => {                                            // {id,t,x,y,z,vx,vy
 };
 W.mat = it => { const t = T[it.t], k = itemScale(t), p = it.b.translation(), r = it.b.rotation(); it.x = p.x; it.y = p.y; it.z = p.z; q.set(r.x, r.y, r.z, r.w); v3.set(0, -centreY(t) * k, 0).applyQuaternion(q).add(p); it.mx.compose(v3, q, sc.setScalar(k)); };
 W.unspawn = id => { const it = W.items.get(id); if (!it) return; W.items.delete(id); W.awake.delete(it); W.itemsByGeo.get(T[it.t].g).delete(it); W.ref.delete(it.h); W.w.removeRigidBody(it.b); W.dirty.add(T[it.t].g); return it; };
-W.spawnMany = list => { if (!list.length) return; for (const s of list) { s.id = s.id || newId(); s.drop = 1; W.spawn(s); } G.net.relay({ k: 'its', l: list.map(packItem) }); };
+// who: the actor these come from; without one they are debris or supplies, which only the referee may create
+W.spawnMany = (list, who) => { if (!list.length) return; for (const s of list) { s.id = s.id || newId(); s.drop = 1; W.spawn(s); } const l = list.map(packItem); if (who) G.net.toHost({ k: 'its', l }, who); else G.net.cast({ k: 'its', l }); };
 const packItem = s => [s.id, s.t, r2(s.x), r2(s.y), r2(s.z), r2(s.vx || 0), r2(s.vy || 0), r2(s.vz || 0), s.by || 0, s.q || 0];
 const num = v => typeof v === 'number' && isFinite(v);
 W.unpackItems = (l, rest) => { for (const a of Array.isArray(l) ? l.slice(0, 2000) : []) if (typeof a[0] === 'string' && T[a[1]] && a.slice(2, 8).every(num) && Math.abs(a[2]) < 900 && Math.abs(a[4]) < 900) W.spawn({ id: a[0], t: a[1], x: a[2], y: a[3], z: a[4], vx: a[5], vy: a[6], vz: a[7], by: a[8], q: Array.isArray(a[9]) && a[9].every(num) ? a[9] : 0, drop: !rest }); };
@@ -202,12 +203,12 @@ W.canPlace = (t, x, y, z, r, extra) => {                    // extra: Set of ver
   if (W.keys.has(k)) return false; if (y < 1) return true;
   return vertsOf(t, x, y, z, r).some(v => W.verts.has(v) || extra?.has(v));
 };
-W.hostPlace = (a, owner, name) => {                         // returns the piece, or null if refused
+W.hostPlace = (a, owner, name, who) => {                         // returns the piece, or null if refused
   const t = T[a.t]; if (!t || t.k === 'item' || ![a.x, a.y, a.z, a.r].every(num)) return null; a.r &= 3;
   if (t.cls !== 'free') { a.y = Math.round(a.y / 4) * 4; a.x = Math.round(a.x / 2) * 2; a.z = Math.round(a.z / 2) * 2; }
   if (!W.canPlace(t, a.x, a.y, a.z, a.r)) return null; let n = 0; for (const p of W.pieces.values()) if (p.o === owner) n++; if (n >= MAX_OWNED) return null;
   const p = { id: typeof a.id === 'string' && a.id.length < 24 && !W.pieces.has(a.id) ? a.id : newId(), t: a.t, x: r2(a.x), y: r2(a.y), z: r2(a.z), r: a.r, o: owner, on: name, m: Date.now() }; if (t.k === 'chest') p.c = [];
-  W.add(p); G.net.cast({ k: 'add', p: packP(p) }); G.fx?.built(p); return p;
+  p.hp = t.hp; G.net.rule({ k: 'add', p: packP(p), a: who?.id }); return W.pieces.get(p.id) || null;
 };
 export const packP = p => [p.id, p.t, p.x, p.y, p.z, p.r, Math.round(p.hp), p.o, p.on, p.m, p.op ? 1 : 0, p.c || 0];
 const str = (s, n) => typeof s === 'string' ? s.slice(0, n) : '';
@@ -219,7 +220,7 @@ W.snapshot = withItems => {
   const s = { v: 1, at: Date.now(), br: [], pl: [], tomb: [], nc: [], mv: [] };
   for (const st of W.structs) if (st.missing.size) s.br.push([st.s, st.t, [...st.missing].map(i => i % 1000)]);
   for (const p of W.pieces.values()) { if (!p.nat) s.pl.push(packP(p)); else { if (p.c && p.touched) s.nc.push([p.id, p.c]); if (p.mvd) s.mv.push([p.id, p.y]); } }
-  const t = [...W.tomb]; s.tomb = t.slice(-3000); if (withItems) s.items = [...W.items.values()].map(it => { const r = it.b.rotation(); return packItem({ id: it.id, t: it.t, x: it.x, y: it.y, z: it.z, q: [r2(r.x), r2(r.y), r2(r.z), r2(r.w)] }); });
+  if (!withItems) for (const [id, a] of mine) if (!W.pieces.has(id) && !W.tomb.has(id)) s.pl.push(a); const t = [...W.tomb]; s.tomb = t.slice(-3000); if (withItems) s.items = [...W.items.values()].map(it => { const r = it.b.rotation(); return packItem({ id: it.id, t: it.t, x: it.x, y: it.y, z: it.z, q: [r2(r.x), r2(r.y), r2(r.z), r2(r.w)] }); });
   return s;
 };
 W.restore = s => {                                          // replace my world by this one
@@ -229,21 +230,33 @@ W.restore = s => {                                          // replace my world 
   for (const a of s.pl || []) { const p = W.unpackP(a); if (p) W.add(p); } W.tomb = new Map(s.tomb || []);
   if (s.items) { for (const id of [...W.items.keys()]) W.unspawn(id); W.unpackItems(s.items, true); }
 };
-// A newcomer brings the world they remember. Newer knowledge wins; nobody's base is lost.
-W.merge = s => {
-  if (!s || s.v !== 1 || !Array.isArray(s.pl)) return 0; let n = 0;
-  for (const e of (s.tomb || []).slice(0, 3000)) { if (!Array.isArray(e) || !num(e[1])) continue; const p = W.pieces.get(e[0]); if (p && !p.nat && p.m < e[1]) { W.remove(p); G.net.cast({ k: 'rem', id: p.id }); } if (!W.tomb.has(e[0])) W.tomb.set(e[0], e[1]); }
+// A newcomer brings the world they remember, so nobody's base is lost. It is only a claim, though: they may speak freely
+// about their own base, but about others' bases only within what they could also have done by playing.
+W.merge = (s, from) => {
+  if (!s || s.v !== 1 || !Array.isArray(s.pl)) return 0; let n = 0, razed = 0, total = 0; const rule = G.net.rule, owned = new Map(), now = Date.now(); for (const p of W.pieces.values()) if (!p.nat) { total++; owned.set(p.o, (owned.get(p.o) || 0) + 1); }
+  for (const e of (Array.isArray(s.tomb) ? s.tomb : []).slice(-3000)) {
+    if (!Array.isArray(e) || typeof e[0] !== 'string' || e[0].length > 24 || !num(e[1]) || e[1] > now + 6e4) continue; const p = W.pieces.get(e[0]);
+    if (!p) { if (!W.tomb.has(e[0])) W.tomb.set(e[0], e[1]); } else if (p.m < e[1] && (p.o === from || ++razed <= 40)) rule({ k: 'rem', id: p.id });
+  }
   for (const a of s.pl.slice(0, MAX_PLACED)) {
     const p = W.unpackP(a); if (!p || W.tomb.has(p.id)) continue; const cur = W.pieces.get(p.id);
-    if (cur) { if (p.m > cur.m && !cur.nat) { cur.m = p.m; if (p.c) { cur.c = p.c; G.net.cast({ k: 'cset', id: p.id, c: p.c }); } } continue; }
-    if (p.key === undefined) { const k = keyOf(T[p.t], p.x, p.y, p.z, p.r), o = k && W.keys.get(k); if (o?.nat) { W.remove(o); G.net.cast({ k: 'rem', id: o.id }); } }
-    if (W.add(p)) { n++; G.net.cast({ k: 'add', p: packP(p) }); }
+    if (cur) { if (!cur.nat && cur.c && p.c && p.m > cur.m) { const l = cur.c.slice(), less = p.c.every(t => { const i = l.indexOf(t); if (i >= 0) l.splice(i, 1); return i >= 0; }); if (cur.o === from || less) rule({ k: 'cset', id: p.id, c: p.c }); } continue; }
+    const k = owned.get(p.o) || 0; if (!p.o || k >= MAX_OWNED || total >= MAX_PLACED) continue; const key = keyOf(T[p.t], p.x, p.y, p.z, p.r), o = key && W.keys.get(key); if (o?.nat) rule({ k: 'rem', id: o.id }); else if (o) continue;
+    rule({ k: 'add', p: packP(p) }); if (W.pieces.has(p.id)) { n++; total++; owned.set(p.o, k + 1); }
   }
-  const pl = [...W.pieces.values()].filter(p => !p.nat); if (pl.length > MAX_PLACED) for (const p of pl.sort((a, b) => a.m - b.m).slice(0, pl.length - MAX_PLACED)) { W.remove(p); G.net.cast({ k: 'rem', id: p.id }); }
   return n;
 };
-W.save = () => store.set('world', W.snapshot(false));
-W.load = () => W.restore(store.get('world', null));
+// The save carries a seal, so editing it by hand only breaks it.
+let mine = new Map();                                       // my own pieces survive even if a world I joined does not have them
+W.save = () => { for (const p of W.pieces.values()) if (p.o === G.net.pid) mine.set(p.id, packP(p)); for (const id of mine.keys()) if (W.tomb.has(id)) mine.delete(id); const w = JSON.stringify(W.snapshot(false)); store.set('world', { w, s: G.net.seal(w) }); };
+W.load = () => {
+  let s = store.get('world', null); if (!s) return; if (s.w) { if (s.s !== G.net.seal(s.w)) return console.warn('The saved world was changed from outside and is ignored'); s = JSON.parse(s.w); } else if (!G.net.oldPid) return;
+  for (const a of s.pl || []) if (G.net.oldPid && a[7] === G.net.oldPid) a[7] = G.net.pid; W.restore(s); for (const p of W.pieces.values()) if (p.o === G.net.pid) mine.set(p.id, packP(p));
+};
+W.forget = id => { if (typeof id === 'string') W.tomb.set(id, Date.now()); };
+W.fix = m => {                                              // I broke something too early: the referee says it still stands
+  let p = W.pieces.get(m.id); if (!p) { if (m.p) p = W.unpackP(m.p); else { const st = W.structs[Math.floor(m.id / 1000)]; p = st?.pieces.find(q => q.id === m.id); st?.missing.delete(m.id); } if (!p) return; p.hp = m.hp; W.add(p); } p.hp = m.hp; W.dirty.add(T[p.t].g);
+};
 W.value = p => { let v = 0; for (const i of p.c || []) v += T[i].v; return v; };
 W.chestsOf = pid => [...W.frees].filter(p => p.o === pid && T[p.t].k === 'chest').sort((a, b) => W.value(b) - W.value(a));
 
