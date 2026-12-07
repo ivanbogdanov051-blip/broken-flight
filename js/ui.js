@@ -1,0 +1,61 @@
+// HUD and menus. Player-supplied text only ever goes through textContent.
+import { G, SLOTS, CHEST_SLOTS, HALF, clamp, hyp, store } from './g.js';
+import { T, RCOL, RARITY, describe } from './catalog.js';
+import { EMOTES } from './emotes.js';
+import { PATTERNS } from './player.js';
+
+const $ = id => document.getElementById(id), U = G.ui = {}, W = G.world, el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const P = () => G.player; let bar = [], drag = -1;
+
+const fill = (b, t, worn) => {                              // paint one inventory cell
+  if (b.t === t && b.w === worn) return; b.t = t; b.w = worn; b.classList.toggle('worn', !!worn); b.style.setProperty('--r', t === null || t === undefined ? 'transparent' : RCOL[T[t].r]); b.title = ''; const im = b.im; if (t === null || t === undefined) { im.style.backgroundImage = ''; b.setAttribute('aria-label', 'Empty slot'); return; } b.title = `${T[t].name}\n${RARITY[T[t].r]} · ${describe(t)}`; b.setAttribute('aria-label', T[t].name); im.style.backgroundImage = ''; G.render.icon(t, u => { if (b.t === t) im.style.backgroundImage = `url(${u})`; });
+};
+const cell = n => { const b = el('button', 'slot'); b.type = 'button'; b.im = b.appendChild(el('i')); if (n) b.appendChild(el('kbd', '', n)); b.t = null; return b; };
+
+U.init = () => {
+  for (let i = 0; i < SLOTS; i++) { const b = cell(i < 10 ? String((i + 1) % 10) : ''); b.tabIndex = -1; $('bar').append(b); bar.push(b); b.draggable = true; b.addEventListener('dragstart', e => { drag = i; e.dataTransfer.setData('text', i); }); b.addEventListener('dragover', e => e.preventDefault()); b.addEventListener('drop', e => { e.preventDefault(); if (drag >= 0) P().swap(drag, i); drag = -1; }); b.addEventListener('click', () => { if (P().ui === 'chest') U.put(i); else if (P().ui === 'inv') { if (P().sel === i) P().use(i); else P().select(i); } }); }
+  EMOTES.forEach((e, i) => { if (!e) return; const b = el('button', 'emo', e.n); b.type = 'button'; if (i < 11) b.prepend(el('kbd', '', String(i % 10))); b.onclick = () => P().emote(i); $('emos').append(b); });
+  $('closeChest').onclick = $('closeInv').onclick = () => P().setUi(null); $('putAll').onclick = () => { for (let i = 0; i < SLOTS; i++) if (P().inv[i] !== null && !P().worn.has(i)) { if (room() <= 0) break; U.put(i); } };
+  $('takeAll').onclick = () => { const p = W.pieces.get(P().chest); if (!p) return; let n = P().inv.filter(x => x === null).length; const l = p.c.slice(); for (let i = l.length - 1; i >= 0 && n > 0; i--, n--) G.net.toHost({ k: 'cget', id: p.id, i, t: l[i] }); };
+  $('resume').onclick = () => P().setUi(null); $('respawn').onclick = () => P().spawn();
+  // settings live in both the title screen and the pause menu
+  const S = G.settings; for (const r of document.querySelectorAll('[data-set]')) { const k = r.dataset.set; if (r.type === 'checkbox') r.checked = S[k]; else r.value = S[k]; r.addEventListener('input', () => { S[k] = r.type === 'checkbox' ? r.checked : r.type === 'range' ? +r.value : r.value; store.set('settings', S); document.querySelectorAll(`[data-set="${k}"]`).forEach(o => { if (o !== r) { if (o.type === 'checkbox') o.checked = S[k]; else o.value = S[k]; } }); if (k === 'quality') { G.render.scale = 1; G.render.auto = null; G.render.apply(); } if (k === 'volume') G.setVolume(); }); }
+  const pr = G.profile, sw = $('colors'), set = c => { pr.color = c; store.set('profile', pr); $('color').value = c; $('preview').style.setProperty('--c', c); for (const b of sw.children) b.setAttribute?.('aria-pressed', b.dataset.c === c); if (G.me) { G.me.color = c; G.net.sendInfo(); } };
+  for (const c of ['#ffffff', '#ff5b4a', '#ff9a3a', '#ffe066', '#7ddc6f', '#5fd6c8', '#5aa8ff', '#a884ff', '#ff8ac0', '#3a3f46']) { const b = el('button', 'sw'); b.type = 'button'; b.dataset.c = c; b.style.background = c; b.setAttribute('aria-label', 'Color ' + c); b.onclick = () => set(c); sw.append(b); } $('color').oninput = e => set(e.target.value); set(pr.color);
+  $('name').value = pr.name; $('name').oninput = () => { pr.name = G.net.cleanName($('name').value); store.set('profile', pr); }; $('start').onsubmit = e => { e.preventDefault(); G.startGame(); }; U.net();
+};
+
+// ---------- panels ----------
+U.show = u => { document.body.dataset.ui = u || ''; $('chest').hidden = u !== 'chest'; $('menu').hidden = u !== 'menu'; $('emote').hidden = u !== 'emote'; $('invHelp').hidden = u !== 'inv'; $('chatIn').hidden = u !== 'chat'; if (u === 'chat') { $('chatIn').value = ''; setTimeout(() => $('chatIn').focus(), 0); } else document.activeElement?.blur?.(); if (u === 'chest') U.chest(); };
+U.sendChat = () => G.net.say($('chatIn').value);
+const room = () => { const p = W.pieces.get(P().chest); return p ? CHEST_SLOTS - p.c.length : 0; };
+U.put = i => { const t = P().inv[i], p = W.pieces.get(P().chest); if (t === null || !p) return; if (room() <= 0) return U.toast('This chest is full (30 slots)'); P().remove(i); G.net.toHost({ k: 'cput', id: p.id, t }); if (!G.auth) G.sfx('pick'); };
+let cc = [];
+U.chest = () => { const p = W.pieces.get(P().chest); if (!p) return P().setUi(null); $('chestTitle').textContent = p.o === G.net.pid ? 'Your chest' : p.on ? `${p.on}'s chest` : 'Abandoned chest'; $('chestInfo').textContent = `${p.c.length}/30 slots, worth ${W.value(p)}`; if (!cc.length) for (let i = 0; i < CHEST_SLOTS; i++) { const b = cell(); b.onclick = () => { const q = W.pieces.get(P().chest), t = q?.c[i]; if (t === undefined) return; if (P().free() < 0) return U.toast('Your 20 slots are full'); G.net.toHost({ k: 'cget', id: q.id, i, t }); }; $('chestGrid').append(b); cc.push(b); } cc.forEach((b, i) => fill(b, p.c[i] ?? null)); };
+U.chestChanged = p => { if (P()?.ui === 'chest' && P().chest === p.id) U.chest(); };
+U.slots = () => { const p = P(); bar.forEach((b, i) => { fill(b, p.inv[i], p.worn.has(i)); b.classList.toggle('sel', i === p.sel); }); U.describe(); };
+U.describe = () => { const p = P(), t = p.inv[p.sel]; $('itName').textContent = t === null ? '' : T[t].name; $('itName').style.color = t === null ? '' : RCOL[T[t].r]; $('itInfo').textContent = t === null ? '' : describe(t) + (T[t].k === 'wall' ? ` · ${PATTERNS[p.pat]} (B) · rotate (R)` : ''); };
+U.gained = t => { const e = el('div', '', '+ ' + T[t].name); e.style.color = RCOL[T[t].r]; $('gains').append(e); setTimeout(() => e.remove(), 2200); while ($('gains').children.length > 6) $('gains').firstChild.remove(); };
+let toastT; U.toast = (s, bad) => { const e = $('toast'); e.textContent = s; e.className = 'on' + (bad ? ' bad' : ''); clearTimeout(toastT); toastT = setTimeout(() => { e.className = ''; }, bad ? 5000 : 3800); };
+U.chat = (n, s, c) => { const d = el('div'); if (n) { const b = el('b', '', n); b.style.color = c === '#3a3f46' ? '#aab' : c; d.append(b, ' '); } else d.className = 'sys'; d.append(s); $('log').append(d); while ($('log').children.length > 8) $('log').firstChild.remove(); setTimeout(() => d.classList.add('old'), 9000); if (n) G.sfx('chat'); };
+U.feed = m => { const v = G.actors.get(m.id); if (!v) return; const d = el('div'), k = m.by && G.actors.get(m.by); if (k) { const b = el('b', '', k.name); b.style.color = k.color; d.append(b, ' got '); } const b = el('b', '', v.name); b.style.color = v.color; d.append(b, k ? ` with ${String(m.how).slice(0, 60)}` : ` was killed by ${String(m.how).slice(0, 60)}`); $('feed').append(d); while ($('feed').children.length > 4) $('feed').firstChild.remove(); setTimeout(() => d.remove(), 6500); };
+U.marker = (d, p) => { const m = $('cross'); m.classList.remove('hit'); void m.offsetWidth; m.classList.add('hit'); if (!d || !p) return; const v = G.render.cam.position.clone().set(p.x, p.y + 1, p.z).project(G.render.cam); if (v.z > 1) return; const e = el('div', 'dmg', String(Math.round(d))); e.style.left = (v.x * .5 + .5) * innerWidth + (Math.random() * 30 - 15) + 'px'; e.style.top = (-v.y * .5 + .5) * innerHeight + 'px'; document.body.append(e); setTimeout(() => e.remove(), 800); };
+U.dead = (s, n) => { $('dead').hidden = !s; if (s) { $('deadHow').textContent = s; $('deadLoot').textContent = n ? `${n} item${n > 1 ? 's' : ''} fell to the floor. Loot in chests is safe.` : 'You had nothing to lose.'; } };
+U.net = () => { const N = G.net, n = N.online(), b = [...G.actors.values()].filter(a => a.kind === 'bot').length, on = N.state === 'host' || N.state === 'guest', s = on ? `${G.playing || N.state === 'guest' ? n : n || 0} online · ${b} bots` : N.text || 'Connecting…'; for (const i of ['net', 'netTitle']) { const e = $(i); if (e) { e.textContent = s; e.dataset.s = on ? 'on' : N.state; } } };
+
+// ---------- per frame ----------
+const map = () => {
+  const c = $('map'), x = c.getContext('2d'), S = c.width, R = 130, k = S / 2 / R, a = G.me, px = a.pos.x, pz = a.pos.z, to = (wx, wz) => { const dx = wx - px, dz = wz - pz, s = Math.sin(P().yaw), o = Math.cos(P().yaw); return [S / 2 - (dx * o - dz * s) * k, S / 2 - (dx * s + dz * o) * k]; };
+  x.clearRect(0, 0, S, S); x.save(); x.beginPath(); x.arc(S / 2, S / 2, S / 2 - 2, 0, 7); x.clip(); x.fillStyle = 'rgba(30,33,37,.78)'; x.fillRect(0, 0, S, S); x.strokeStyle = '#ff8a2a'; x.lineWidth = 3; x.beginPath(); for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) x.lineTo(...to(i * HALF, j * HALF)); x.closePath(); x.stroke();
+  x.fillStyle = 'rgba(160,168,178,.5)'; for (const s of W.structs) { if (Math.abs(s.x - px) > R * 1.5 || Math.abs(s.z - pz) > R * 1.5) continue; x.beginPath(); for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) x.lineTo(...to(s.x + i * s.w * .4, s.z + j * s.d * .4)); x.fill(); }
+  for (const it of W.items.values()) if (T[it.t].r > 1 && Math.abs(it.x - px) < R && Math.abs(it.z - pz) < R) { const [u, v] = to(it.x, it.z); x.fillStyle = RCOL[T[it.t].r]; x.fillRect(u - 1.5, v - 1.5, 3, 3); }
+  const mark = (wx, wz, col, r) => { let [u, v] = to(wx, wz); const dx = u - S / 2, dy = v - S / 2, l = Math.hypot(dx, dy), m = S / 2 - 10; if (l > m) { u = S / 2 + dx / l * m; v = S / 2 + dy / l * m; } x.fillStyle = col; x.strokeStyle = '#111'; x.lineWidth = 2; x.beginPath(); x.rect(u - r, v - r, r * 2, r * 2); x.fill(); x.stroke(); };
+  for (const p of W.chestsOf(G.net.pid)) mark(p.x, p.z, '#ffd24a', 5); if (G.drop && G.drop.t > G.time) mark(G.drop.x, G.drop.z, '#ff7a1a', 6);
+  for (const o of G.actors.values()) { if (o === a || o.dead || hyp(o.pos.x - px, 0, o.pos.z - pz) > R) continue; const [u, v] = to(o.pos.x, o.pos.z); x.fillStyle = o.color; x.strokeStyle = '#111'; x.lineWidth = 2; x.beginPath(); x.arc(u, v, o.kind === 'bot' ? 4 : 6, 0, 7); x.fill(); x.stroke(); } x.restore(); x.fillStyle = '#fff'; x.strokeStyle = '#111'; x.lineWidth = 2; x.beginPath(); x.moveTo(S / 2, S / 2 - 9); x.lineTo(S / 2 + 7, S / 2 + 7); x.lineTo(S / 2 - 7, S / 2 + 7); x.closePath(); x.fill(); x.stroke();
+};
+const board = () => { const m = new Map(); for (const p of W.frees) if (p.o && T[p.t].k === 'chest') { const e = m.get(p.o) || { n: p.on, v: 0, me: p.o === G.net.pid }; e.v += W.value(p); m.set(p.o, e); } const l = [...m.values()].filter(e => e.v || e.me).sort((a, b) => b.v - a.v), b = $('ranks'); b.replaceChildren(); l.forEach((e, i) => { if (i > 4 && !e.me) return; const r = el('li', e.me ? 'me' : ''); r.append(el('span', '', `${i + 1}. ${e.n}`), el('span', '', String(e.v))); b.append(r); }); $('board').hidden = !l.length; };
+let tm = 0, tb = 0; U.frame = dt => {
+  const a = G.me; if (!a || !G.playing) return; $('hp').style.transform = `scaleX(${clamp(a.hp / 100, 0, 1)})`; $('hp').dataset.low = a.hp < 30; $('hpN').textContent = Math.ceil(Math.max(0, a.hp)); $('en').style.transform = `scaleX(${a.energy})`; const sp = hyp(a.vel.x, a.vel.y, a.vel.z); $('spd').textContent = Math.round(sp * 3.6);
+  const h = P().ui ? null : P().hint(), e = $('hint'); e.hidden = !h; if (h) { $('hintK').textContent = h.key || ''; $('hintK').hidden = !h.key; $('hintS').textContent = h.s + (h.x ? '   (X to take it back)' : ''); $('hintS').style.color = h.c !== undefined ? RCOL[h.c] : ''; $('hintP').style.width = (h.k || h.hp || 0) * 100 + '%'; }
+  if ((tm -= dt) < 0) { tm = .1; map(); } if ((tb -= dt) < 0) { tb = 2; board(); U.net(); } if (a.dead) $('respawn').disabled = G.time - a.deadT < 2;
+};

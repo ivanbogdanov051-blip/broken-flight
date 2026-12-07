@@ -1,0 +1,21 @@
+{
+  "name": "broken-flight",
+  "version": "1.0.0",
+  "description": "Multiplayer ragdoll jetpack base-building game",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "vendor": "node scripts/vendor.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "esbuild": "^0.28.2",
+    "peerjs": "^1.5.5",
+    "puppeteer-core": "^26.0.0",
+    "three": "^0.187.0"
+  },
+  "private": true
+}
