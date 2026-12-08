@@ -34,7 +34,7 @@ label { font-weight: 600; font-size: 13px; color: var(--dim); }
 #preview s + s { left: 39px; }
 #go { width: 100%; padding: 15px; font: 900 24px/1 var(--disp); text-transform: uppercase; background: var(--jet); color: #1b1206; }
 #go:hover:enabled { background: #ff9440; }
-[data-full] { width: 100%; margin-top: 8px; } #menu [data-full] { margin: 10px 0 8px; }
+[data-full], [data-install] { width: 100%; margin-top: 8px; } #menu [data-full] { margin: 10px 0 8px; } #menu [data-install] { margin: 0 0 8px; } .two { display: flex; gap: 8px; } .howto { margin: 8px 0; color: var(--ink); }
 #load { margin-top: 10px; color: var(--dim); }
 .status { margin-top: 10px; }
 #netTitle, #net { font-weight: 600; font-size: 13px; }

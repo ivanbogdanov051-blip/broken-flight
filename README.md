@@ -12,6 +12,7 @@ Multiplayer ragdoll jetpack chaos in the browser. You are a stack of boxes with 
 - One public world that everyone joins automatically
 - Nobody owns the world, and every browser checks the others for cheating
 - Works with keyboard and mouse, or on phones and tablets
+- Can be installed as an app on computers and phones, and starts without internet (with bots only)
 - No build step, no server, no accounts
 
 ## Play locally
@@ -58,7 +59,11 @@ Add `?room=anything` to the link for a separate private world.
 
 ### On a phone
 
-Left thumb moves (push all the way to sprint), right thumb looks. Dragging on a button also looks around, so you can steer while you hold **Jet** or **Boost**. Tap a slot to hold that item. The blue button is the ability of what you hold, **Home** takes you to your chest, and **View** switches between first and third person. Hold **Grab** to vacuum up loot or pick a lock. **Shape** and **Turn** appear when you hold something you can build with. Purple buttons are the abilities of what you wear. iPhone browsers without full screen: tap Share, then **Add to Home Screen**.
+Left thumb moves (push all the way to sprint), right thumb looks. Dragging on a button also looks around, so you can steer while you hold **Jet** or **Boost**. Tap a slot to hold that item. The blue button is the ability of what you hold, **Home** takes you to your chest, and **View** switches between first and third person. Hold **Grab** to vacuum up loot or pick a lock. **Shape** and **Turn** appear when you hold something you can build with. Purple buttons are the abilities of what you wear.
+
+## Install as an app
+
+Press **Install app** on the start screen or in the menu (Chrome and Edge, on computers and Android). On an iPhone or iPad, tap Share, then **Add to Home Screen**. The app always loads the newest version when you are online.
 
 ## Materials
 
@@ -139,5 +144,6 @@ Without a server this cannot be perfect. Aim bots and seeing through walls canno
 | `js/view.js` | Hands and held item in first person |
 | `js/touch.js` | Phone controls |
 | `js/render.js`, `js/fx.js` | Graphics and particles |
+| `js/install.js`, `sw.js`, `manifest.webmanifest`, `icons/` | Installing as an app, playing without internet |
 
 `lib/` contains bundled copies of [three.js](https://threejs.org) (MIT), [Rapier](https://rapier.rs) (Apache-2.0), [PeerJS](https://peerjs.com) (MIT) and [noble-curves](https://github.com/paulmillr/noble-curves) (MIT). To upgrade them, run `npm install` and `npm run vendor`.

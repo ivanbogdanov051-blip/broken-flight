@@ -97,7 +97,7 @@ let tm = 0, tb = 0; U.frame = dt => {
 };
 
 // ---------- full screen ----------
-const doc = document, root = doc.documentElement, isFull = () => !!(doc.fullscreenElement || doc.webkitFullscreenElement), can = !!(root.requestFullscreen || root.webkitRequestFullscreen), app = navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+const doc = document, root = doc.documentElement, isFull = () => !!(doc.fullscreenElement || doc.webkitFullscreenElement), can = !!(root.requestFullscreen || root.webkitRequestFullscreen), app = navigator.standalone || matchMedia(G.mobile ? '(display-mode: standalone), (display-mode: fullscreen)' : '(display-mode: fullscreen)').matches;   // app: already fills the screen
 G.full = async (on = !isFull(), auto) => {                  // auto: not asked for by a button, so it does not change the preference
   if (!can) { if (!auto) U.toast('This browser has no full screen. On an iPhone: tap Share, then "Add to Home Screen", and open the game from there'); return; }
   if (!auto) { G.settings.full = on; store.set('settings', G.settings); }

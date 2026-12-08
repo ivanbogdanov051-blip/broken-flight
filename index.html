@@ -9,7 +9,11 @@
 <meta name="theme-color" content="#2a2d31">
 <title>Broken Flight</title>
 <meta name="description" content="Multiplayer ragdoll jetpack chaos. Smash through buildings, steal loot, build a base that survives.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path fill='%23fff' stroke='%23222' stroke-width='2' d='M11 3h10v9H11zM9 13h14v10H9z'/><path fill='%23ff7a1a' d='M9 24h5l-2.5 7zM18 24h5l-2.5 7z'/></svg>">
+<link rel="icon" type="image/png" sizes="48x48" href="icons/icon-48.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-apple.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Broken Flight">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body data-ui="">
@@ -29,7 +33,8 @@
       </div>
     </div>
     <button id="go" disabled>Loading</button>
-    <button type="button" data-full>Full screen</button>
+    <div class="two"><button type="button" data-full>Full screen</button><button type="button" data-install hidden>Install app</button></div>
+    <p class="howto" hidden>Tap Share, then Add to Home Screen.</p>
     <p id="load" role="status">Starting…</p>
     <p class="status"><span id="netTitle">Connecting…</span></p>
   </form>
@@ -122,6 +127,8 @@
   <label>Camera shake <input type="checkbox" data-set="shake"></label>
   <p class="more nottouch"><kbd>X</kbd> take back your own walls &nbsp; <kbd>Q</kbd> drop &nbsp; <kbd>Tab</kbd> inventory &nbsp; <kbd>1</kbd>–<kbd>0</kbd> pick a slot (press twice for the second row)</p>
   <button type="button" data-full>Full screen</button>
+  <button type="button" data-install hidden>Install app</button>
+  <p class="howto" hidden>Tap Share, then Add to Home Screen.</p>
   <button type="button" id="resume">Keep flying</button>
 </section>
 
@@ -133,6 +140,7 @@
 </section>
 
 <noscript>Broken Flight needs JavaScript.</noscript>
+<script type="module" src="js/install.js"></script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
