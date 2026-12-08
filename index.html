@@ -38,10 +38,12 @@
       <div><dt><kbd>Space</kbd></dt><dd>Jump, hold to jet</dd></div>
       <div><dt><kbd>Shift</kbd></dt><dd>Sprint, boost in the air</dd></div>
       <div><dt><kbd>Click</kbd></dt><dd>Hit, build, wear, eat</dd></div>
+      <div><dt><kbd>R</kbd></dt><dd>Special attack of that item</dd></div>
       <div><dt><kbd>Right click</kbd></dt><dd>Throw what you hold</dd></div>
       <div><dt><kbd>E</kbd></dt><dd>Pick up, open, steal</dd></div>
       <div><dt><kbd>F</kbd></dt><dd>Hold to vacuum loot</dd></div>
       <div><dt><kbd>B</kbd> <kbd>R</kbd></dt><dd>Build mode, rotate</dd></div>
+      <div><dt><kbd>H</kbd></dt><dd>Teleport to your chest</dd></div>
       <div><dt><kbd>C</kbd> <kbd>G</kbd></dt><dd>Ground slam, go limp</dd></div>
       <div><dt><kbd>V</kbd> <kbd>T</kbd></dt><dd>Emotes, chat</dd></div>
     </dl>
@@ -51,7 +53,7 @@
 <div id="hud">
   <div id="cross"></div>
   <div id="hint" hidden><kbd id="hintK"></kbd><span id="hintS"></span><i id="hintP"></i></div>
-  <div id="topleft"><canvas id="map" width="300" height="300"></canvas><div id="net">Connecting…</div></div>
+  <div id="topleft"><canvas id="map" width="300" height="300"></canvas><div id="net">Connecting…</div><div id="home" hidden><kbd>H</kbd> <span id="homeN">Go to chest</span></div></div>
   <div id="topright"><div id="board" hidden><h2>Richest vaults</h2><ol id="ranks"></ol></div><div id="feed"></div></div>
   <div id="toast" role="status"></div>
   <div id="gains"></div>
@@ -61,6 +63,7 @@
     <div id="vitals">
       <div class="meter health"><i id="hp"></i><span id="hpN">100</span></div>
       <div class="meter boost"><i id="en"></i></div>
+      <div id="spec"><kbd>R</kbd> <span id="specN"></span></div>
       <div class="speed"><b id="spd">0</b> km/h</div>
     </div>
     <div id="bar"></div>
@@ -70,12 +73,13 @@
 
 <div id="pad" aria-label="Touch controls">
   <div id="stick"><i></i></div>
-  <div id="tops"><button type="button" data-act="chat">Chat</button><button type="button" data-act="emotes">Emote</button><button type="button" data-act="menu">Menu</button></div>
+  <div id="tops"><button type="button" data-act="home" hidden>Home</button><button type="button" data-act="chat">Chat</button><button type="button" data-act="emotes">Emote</button><button type="button" data-act="menu">Menu</button></div>
   <div id="ctx"><button type="button" data-act="back" hidden>Take back</button><button type="button" data-act="turn" hidden>Turn</button><button type="button" data-act="shape" hidden>Shape</button></div>
   <div id="acts">
     <button type="button" data-act="jet">Jet</button>
     <button type="button" data-act="boost">Boost</button>
     <button type="button" data-act="hit">Hit</button>
+    <button type="button" data-act="special"><span>Uppercut</span></button>
     <button type="button" data-act="throw">Throw</button>
     <button type="button" data-act="grab">Grab</button>
     <button type="button" data-act="slam">Slam</button>

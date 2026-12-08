@@ -2,6 +2,7 @@
 // Limits are deliberately a little generous, so lag never looks like cheating.
 import { G, HALF, hyp, clamp } from './g.js';
 import { T, GEO, CHEST, BYNAME } from './catalog.js';
+import { styleOf, specOf } from './moves.js';
 
 const W = G.world, F = G.guard = {}, HUMAN = a => a.kind !== 'bot';
 export const clock = () => performance.now() / 1000;
@@ -19,7 +20,9 @@ F.move = (a, s) => {                                        // s: packed state. 
   for (let i = 1; i < 15; i++) if (typeof s[i] !== 'number' || !isFinite(s[i])) return false;
   const x = s[1], y = s[2], z = s[3], t = clock(), dead = !!(s[9] & 16); if (Math.abs(x) > HALF + 90 || Math.abs(z) > HALF + 90 || y < -70 || y > 330 || a.idle || s[14] !== a.life) return false;
   if (a.fallen === a.life && !dead) { if (budget(a, 'undead', 1, 60)) return false; a.budgets.undead = null; G.net.strike(a, 4, 'alive after dying'); return false; } if (dead && a.fallen !== a.life) { a.fallen = a.life; a.deadAt = t; }
-  if (hyp(s[4], s[5], s[6]) > 420) return false; const o = a.ok;
+  if (hyp(s[4], s[5], s[6]) > 420) return false;
+  if (a.homeTo) { if (t > a.homeTo.t) a.homeTo = null; else if (Math.hypot(x - a.homeTo.x, z - a.homeTo.z) < 12) { a.homeTo = a.ok = null; a.trail = []; } }   // they were allowed to teleport to their chest
+  const o = a.ok;
   if (o && !(a.warp > t)) {
     const j = Math.sqrt(1 + (a.mods.jet || 0)), dt = t - o.t, d = hyp(x - o.x, y - o.y, z - o.z), h = Math.hypot(x - o.x, z - o.z);
     a.b3 = Math.min(260, a.b3 + (t - a.bT) * 260 * j); a.bh = Math.min(240, a.bh + (t - a.bT) * 112 * j);   // boost tops out near 86 m/s sideways, dives are far faster
@@ -45,11 +48,14 @@ F.struck = (a, m) => { if (a.safeT > clock()) return; a.exp = (a.exp ?? 100) - m
 F.tick = dt => { for (const a of G.actors.values()) if (HUMAN(a) && !a.sim && !a.idle) { if (a.dead) { a.exp = 100; continue; } a.exp = Math.min(100, (a.exp ?? 100) + dt * (5 + (a.mods.regen || 0))); if (a.hp > 100.5) G.net.strike(a, 4, 'too much health'); } };
 
 // ---------- attacks. Each returns the damage that is believable, or 0 ----------
+F.special = (a, t) => { a.sp = { t, at: clock(), hit: {}, walls: 12 }; };
+const special = (a, t) => a.sp && clock() - a.sp.at < 3 && (t === undefined || a.sp.t === t) ? specOf(T[a.sp.t]) : null;
 const best = a => { let d = 13, b = 1; for (const i of a.inv) { d = Math.max(d, T[i].dmg); b = Math.max(b, T[i].dmg * (T[i].brk || 1)); } return { d, b: Math.max(b, 13) }; };
 F.hit = (a, to, m) => {
   if (to.dead || to === a) return 0; const t = T[m.t], d = clamp(+m.d || 0, 0, 400), sp = F.speed(a); let max = 0;
-  if (a.sim) return d; if (!budget(a, 'hits', 5, 12)) return 0; const reach = r => F.near(a, to.pos, r + (hyp(to.vel.x, to.vel.y, to.vel.z)) * .2);
-  if (m.w === 'm') { if ((t && !has(a, m.t)) || !reach(4) || !budget(a, 'melee', 4, 4)) return 0; max = (t ? t.dmg : 13) * 2.45; }
+  if (a.sim) return d; if (!budget(a, 'hits', 10, 22)) return 0; const reach = r => F.near(a, to.pos, r + (hyp(to.vel.x, to.vel.y, to.vel.z)) * .2);
+  if (m.w === 'm') { if ((t && !has(a, m.t)) || !reach(styleOf(t).reach + .6) || !budget(a, 'melee' + to.id, 5, 4)) return 0; max = (t ? t.dmg : 13) * 2.45 * styleOf(t).d; }
+  else if (m.w === 'x') { const s = special(a, t ? m.t : -1); if (!s || (a.sp.hit[to.id] || 0) >= s.n || !reach(s.r + 2)) return 0; a.sp.hit[to.id] = (a.sp.hit[to.id] || 0) + 1; max = (t ? t.dmg : 13) * s.m * 1.15; }
   else if (m.w === 't') { const k = (a.thrown || []).findIndex(q => q.t === m.t && clock() - q.at < 6); if (k < 0) return 0; a.thrown.splice(k, 1); max = t.dmg * 2.1 * t.thr; }
   else if (m.w === 's') { if (!reach(7)) return 0; max = 31; }
   else if (m.w === 'r') { if (sp < 8 || !reach(2.5)) return 0; max = (sp + hyp(to.vel.x, to.vel.y, to.vel.z) + 12) * .9 * (1 + (a.mods.ram || 0)); }
@@ -57,7 +63,8 @@ F.hit = (a, to, m) => {
 };
 F.wall = (a, p, d) => {
   if (a.sim) return d; const sp = F.speed(a), c = W.centre(p), close = F.near(a, c, 6.5), smash = sp > 11 && close ? (sp + 4) ** 2 * .36 * (1 + (a.mods.ram || 0)) * 1.8 : 0; if (!budget(a, 'walls', 45, 90)) return 0;
-  let max = smash; if (close) { const m = best(a).b * 2.9; if (m > max && budget(a, 'chop', 5, 6)) max = m; max = Math.max(max, sp > 11 ? 75 : 0); }
+  let max = smash; if (close) { const m = best(a).b * 3.4; if (m > max && budget(a, 'chop', 5, 6)) max = m; max = Math.max(max, sp > 11 ? 75 : 0); }
+  const s = special(a); if (s && a.sp.walls > 0 && F.near(a, c, s.r + 5)) { a.sp.walls--; const t = T[a.sp.t]; max = Math.max(max, (t ? t.dmg * t.brk : 13) * s.m * s.wall * 1.5); }
   for (const q of a.thrown || []) if (clock() - q.at < 6) { const it = W.items.get(q.id), t = T[q.t]; if (it && hyp(it.x - c.x, it.y - c.y, it.z - c.z) < 16) max = Math.max(max, t.dmg * t.brk * 8 * (1 + t.m * .04)); }
   if (close && d > max * 4 + 400) G.net.strike(a, 2, 'impossible wall damage'); return Math.min(d, max);
 };
@@ -70,16 +77,17 @@ let owed = new Map(), newcomer = 0; const booms = [];
 F.newcomer = () => { newcomer = clock(); };
 const owe = F.owe = p => { if (!p) return; for (const t of [p.t, ...(p.c || [])]) owed.set(t, (owed.get(t) || 0) + 1); if (owed.size > 400) owed = new Map(); };
 F.audit = (m, ref) => {                                     // false: refuse to apply it
-  const bad = (n, why) => { if (clock() - G.net.syncedAt > 8) G.net.strike(ref, n, 'referee: ' + why); }, a = m.a && typeof m.a === 'string' ? G.actors.get(m.a) : null, p = m.id !== undefined ? W.pieces.get(m.id) : null;
+  const bad = (n, why) => { if (clock() - G.net.syncedAt > 8) G.net.strike(ref, n, 'referee: ' + why); }, a = m.a && typeof m.a === 'string' ? G.actors.get(m.a) : null, p = m.id !== undefined ? W.pieces.get(m.id) : null, jumped = a?.homeAt > clock() - 3;   // jumped: just teleported home, so their last known spot may be behind
   switch (m.k) {
-    case 'got': { const it = W.items.get(m.id); if (it && it.t !== m.t) { bad(5, 'swapped an item'); return false; } if (!it) bad(1, 'gave out an item that is not there'); else if (a && HUMAN(a) && !F.near(a, it, 34)) bad(2, 'item taken from far away'); break; }
+    case 'got': { const it = W.items.get(m.id); if (it && it.t !== m.t) { bad(5, 'swapped an item'); return false; } if (!it) bad(1, 'gave out an item that is not there'); else if (a && HUMAN(a) && !jumped && !F.near(a, it, 34)) bad(2, 'item taken from far away'); break; }
     case 'its': if (a) { const l = a.inv.slice(); for (const s of m.l) { const i = l.indexOf(s[1]); if (i < 0) bad(2, 'threw an item nobody had'); else l.splice(i, 1); } } else { let n = 0, rare = 0; for (const s of m.l) { const k = owed.get(s[1]); if (k) { if (k < 2) owed.delete(s[1]); else owed.set(s[1], k - 1); continue; } n++; if (T[s[1]]?.r > 2) rare++; } if (n && !budget(F, 'spawn', 12, 120, n)) bad(3, 'too much loot'); if (rare && !budget(F, 'rare', .3, 20, rare)) bad(5, 'too much rare loot'); } break;
     case 'add': { const o = m.p?.[7]; if (a) { if (!has(a, m.p[1])) bad(3, 'built without material'); } else if (!/^bot\d+$/.test(o) && clock() - newcomer > 90) bad(4, 'a base from nowhere'); break; }
-    case 'cmv': if (!p?.c || !a) break; if (m.d > 0 ? !has(a, m.t) : !p.c.includes(m.t)) bad(3, 'chest loot from nowhere'); if (!F.near(a, p, 30)) bad(3, 'chest opened from far away'); break;
+    case 'cmv': if (!p?.c || !a) break; if (m.d > 0 ? !has(a, m.t) : !p.c.includes(m.t)) bad(3, 'chest loot from nowhere'); if (!jumped && !F.near(a, p, 30)) bad(3, 'chest opened from far away'); break;
     case 'boom': booms.push({ x: m.x, y: m.y, z: m.z, t: clock() }); if (booms.length > 30) booms.shift(); break;
     case 'col': for (const i of m.ids || []) owe(W.pieces.get(i)); break;
     case 'brk': if (p) { owe(p); if (p.o) { let ok = booms.some(b => clock() - b.t < 5 && hyp(b.x - p.x, b.y - p.y, b.z - p.z) < 24); for (const o of G.actors.values()) if (!ok && F.near(o, p, 55)) ok = true; if (!ok) bad(3, 'broke a base from far away'); } } break;
     case 'hit': { const o = G.actors.get(m.by); if (m.to === G.me?.id && m.w !== 't' && o && !F.near(o, G.me.pos, 45)) { bad(1, 'hit from far away'); return false; } break; }
+    case 'home': if (!a || !p?.c || p.o !== a.pid) return false; if (HUMAN(a) && G.combat.homeWait(a).s > 5) bad(3, 'teleported out of trouble'); break;
     case 'rem': if (p?.o && !a && clock() - newcomer > 90) { bad(4, 'erased a base'); return false; } break;
     case 'cset': if (p?.o && clock() - newcomer > 90) { bad(4, 'rewrote a chest'); return false; } break;
   } return true;

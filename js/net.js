@@ -9,6 +9,7 @@ import { T } from './catalog.js';
 import { packP } from './world.js';
 import { makeActor, dropActor } from './actor.js';
 import { clock, budget, has, lose, KIT } from './guard.js';
+import { specOf } from './moves.js';
 
 const params = new URLSearchParams(location.search), NS = 'broken-flight-v2-' + (params.get('room') || 'world').replace(/[^\w-]/g, '').slice(0, 20) + '-', SEATS = 16, W = G.world, F = G.guard;
 const rid = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join(''), bytes = h => Uint8Array.from(h.match(/../g) || [], x => parseInt(x, 16)), hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join(''), utf = s => new TextEncoder().encode(s);
@@ -41,7 +42,7 @@ const setState = (s, text) => { N.state = s; N.text = text; G.ui?.net(); };
 
 // ---------- requests, judged by the referee. `a` is the actor asking; the referee's own player goes through here too ----------
 const num = v => typeof v === 'number' && isFinite(v), xyz = m => num(m.x) && num(m.y) && num(m.z);
-const ASK = new Set(['take', 'place', 'reclaim', 'pdmg', 'cput', 'cget', 'pick', 'door', 'use', 'inf', 'spawn', 'its', 'hit', 'boom', 'tfx', 'chat', 'kill', 'sync']);
+const ASK = new Set(['take', 'place', 'reclaim', 'pdmg', 'cput', 'cget', 'pick', 'door', 'use', 'inf', 'spawn', 'its', 'hit', 'boom', 'tfx', 'chat', 'kill', 'sync', 'atk', 'home']);
 function H(m, a) {
   const p = m.id !== undefined ? W.pieces.get(m.id) : null, down = a.idle || (a.dead && !a.sim); a.inv = a.inv || [];
   switch (m.k) {
@@ -73,6 +74,13 @@ function H(m, a) {
       if (p) { const t = T[p.t]; if (t.g !== 'mine' || !F.near(a, p, 5)) return; N.rule({ ...b, x: p.x, y: p.y + .2, z: p.z, by: 0, r: 4.5 + t.tier * .8, d: t.tdmg, how: `${p.on ? p.on + "'s" : 'a'} ${t.name}` }); if (W.pieces.has(p.id)) W.hostHurt(p, 1e5, [0, 1, 0], null); return; }
       const it = W.items.get(m.it), t = it && T[it.t]; if (!t?.boom || it.by !== a.id || G.time - it.born > 6 || hyp(it.x - m.x, it.y - m.y, it.z - m.z) > 26) return; W.unspawn(it.id); N.cast({ k: 'itx', id: it.id }); N.rule({ ...b, r: t.boom, d: t.dmg, how: `an exploding ${t.name}` }); break;
     }
+    case 'atk': {                                           // a special attack: they need the item, and the last one must have cooled down
+      const s = m.t === -1 ? specOf(null) : has(a, m.t) && specOf(T[m.t]); if (!s || s.k === 'throw' || down || !Array.isArray(m.d) || m.d.length !== 3 || !m.d.every(num) || Math.abs(hyp(...m.d) - 1) > .1) return;
+      if (!a.sim && a.sp && clock() - a.sp.at < specOf(T[a.sp.t]).cd * .8) return; const e = { k: 'atk', a: a.id, t: m.t, d: m.d.map(r2) }; N.cast(e, a.id); if (!a.sim) G.onMsg(e); break;
+    }
+    case 'home': {                                          // back to their own chest, but not out of a fight or with stolen loot
+      if (!p?.c || p.o !== a.pid || down || !budget(a, 'home', .3, 2)) return; const w = G.combat.homeWait(a); if (w.s > (a.sim ? 0 : 1)) return tell(a, { k: 'note', s: w.why }); N.rule({ k: 'home', a: a.id, id: p.id }); break;
+    }
     case 'tfx': if (p && T[p.t].k === 'trap' && xyz(m) && budget(a, 'tfx', 12, 20)) { const e = { k: 'tfx', id: p.id, x: m.x, y: m.y, z: m.z }; N.cast(e, a.id); if (!a.sim) G.onMsg(e); } break;
     case 'chat': { const s = String(m.s || '').slice(0, 120); if (s && budget(a, 'chat', .8, 4)) N.rule({ k: 'chat', id: a.id, s }); break; }
     case 'kill': if (budget(a, 'kill', .6, 2)) N.rule({ k: 'kill', id: a.id, by: G.actors.has(m.by) ? m.by : 0, how: cleanHow(m.how) }); break;
@@ -93,18 +101,20 @@ G.onMsg = m => {
     case 'use': if (a) { lose(a, m.t); if (!a.sim) a.exp = Math.min(100, (a.exp ?? 100) + (T[m.t]?.heal || 0)); } break;
     case 'born': if (a) { a.inv = m.kit ? KIT.slice() : []; if (!a.sim) { F.born(a, m.n); a.worn = []; a.refit(); } a.idle = false; if (mine) N.bornLife = m.n; G.ui.net(); } break;
     case 'php': if (p) { p.hp = m.hp; W.dirty.add(T[p.t].g); } break;
-    case 'brk': if (p) W.shatter(p, m.v); W.forget(m.id); break;
+    case 'brk': if (m.th && G.actors.has(m.th)) G.combat.stole(G.actors.get(m.th)); if (p) W.shatter(p, m.v); W.forget(m.id); break;
     case 'col': W.collapse(m.ids); for (const i of m.ids) W.forget(i); break;
     case 'add': { const q = W.unpackP(m.p); if (a) lose(a, m.p[1]); if (q && W.add(q)) G.fx?.built(q); break; }
     case 'rem': if (p) W.remove(p); W.forget(m.id); if (a && T[m.t]) { a.inv.push(m.t); if (mine) G.player.receive([m.t]); } break;
     case 'fixp': W.fix(m); break;
     case 'mv': if (p) W.moveFree(p, m.y); break;
     case 'door': if (p) { W.setDoor(p, m.op); p.m = Date.now(); } break;
-    case 'cmv': if (p?.c && a && T[m.t]) { p.m = Date.now(); if (p.nat) p.touched = 1; if (m.d > 0) { lose(a, m.t); p.c.push(m.t); } else { const i = p.c.indexOf(m.t); if (i >= 0) p.c.splice(i, 1); a.inv.push(m.t); if (mine) G.player.receive([m.t]); } G.ui.chestChanged(p); } break;
+    case 'cmv': if (p?.c && a && T[m.t]) { p.m = Date.now(); if (p.nat) p.touched = 1; if (m.d > 0) { lose(a, m.t); p.c.push(m.t); } else { const i = p.c.indexOf(m.t); if (i >= 0) p.c.splice(i, 1); a.inv.push(m.t); if (mine) G.player.receive([m.t]); } if (m.d < 0 && p.o && p.o !== a.pid) G.combat.stole(a); G.ui.chestChanged(p); } break;
+    case 'atk': if (a && !a.sim && Array.isArray(m.d) && m.d.every(num) && specOf(T[m.t])) { F.special(a, m.t); G.combat.play(a, m.t, { x: m.d[0], y: m.d[1], z: m.d[2] }); } break;
+    case 'home': if (a && p?.c) { a.homeAt = clock(); G.combat.warpFx(a.pos); if (mine) G.player.arrive(p); else if (!a.sim) a.homeTo = { x: p.x, z: p.z, t: clock() + 4 }; } break;
     case 'cset': if (p?.c) { p.c = cleanInv(m.c).slice(0, CHEST_SLOTS); p.m = Date.now(); G.ui.chestChanged(p); } break;
     case 'regen': W.regen(m.s); break;
     case 'boom': if (xyz(m) && (G.auth || m.src !== N.id)) G.combat.boom(m); break;
-    case 'hit': { const b = G.actors.get(m.to); if (b?.sim) G.combat.take(b, m); else if (b && b.kind !== 'bot') F.struck(b, m); break; }
+    case 'hit': { const b = G.actors.get(m.to); G.combat.fought(b, G.actors.get(m.by)); if (b?.sim) G.combat.take(b, m); else if (b && b.kind !== 'bot') F.struck(b, m); break; }
     case 'tfx': if (p && T[p.t].k === 'trap') G.combat.trapFx(p, m); break;
     case 'chat': { const b = G.actors.get(m.id); if (b) { b.speak(String(m.s)); G.ui.chat(b.name, String(m.s), b.color); } break; }
     case 'kill': G.ui.feed(m); break;
@@ -117,7 +127,7 @@ G.onMsg = m => {
     case 'dg': digest(m); break;
   }
 };
-const EVENTS = new Set(['S', 'ip', 'got', 'its', 'itx', 'use', 'born', 'php', 'brk', 'col', 'add', 'rem', 'fixp', 'mv', 'door', 'cmv', 'cset', 'regen', 'boom', 'hit', 'tfx', 'chat', 'kill', 'back', 'note', 'drop', 'inf', 'bye', 'sys', 'dg']);
+const EVENTS = new Set(['S', 'ip', 'got', 'its', 'itx', 'use', 'born', 'php', 'brk', 'col', 'add', 'rem', 'fixp', 'mv', 'door', 'cmv', 'cset', 'regen', 'boom', 'hit', 'tfx', 'chat', 'kill', 'back', 'note', 'drop', 'inf', 'bye', 'sys', 'dg', 'atk', 'home']);
 function addInfo(i, full) {
   if (!Array.isArray(i) || typeof i[0] !== 'string') return; let a = G.actors.get(i[0]); if (i[0] === N.id) { if (a && full) a.inv = cleanInv(i[6]); return; }
   if (!a) { a = makeActor({ id: i[0], pid: String(i[1]), name: cleanName(i[2]), color: cleanCol(i[3]), kind: i[4] ? 'bot' : 'net', worn: cleanWorn(i[5]), inv: cleanInv(i[6]) }); if (!i[4]) { F.born(a, +i[8] || 0); a.idle = a.dead = !!i[7]; } if (a.idle) a.teleport(0, -60, 0); }

@@ -86,7 +86,7 @@ FX.jet = (p, d, v, boost, dt, hot) => {
 FX.streak = (p, v) => { if (Math.random() < .6) glow.add(p.x + rand(-.4, .4), p.y + rand(-.8, .8), p.z + rand(-.4, .4), v.x * .5, v.y * .5, v.z * .5, 0xbcd4ea, .35, .35, .1, .02, 0, 1, 0, 2, 1); };
 
 FX.frame = dt => {
-  const h = G.render.r.domElement.height * .72, L = smoke.m.uniforms.light.value.copy(G.render.sun.color).multiplyScalar(.34 + .5 * (1 - G.render.night)); L.r += .08; L.g += .08; L.b += .1; smoke.flush(h); glow.flush(h);
+  const h = G.render.H * .72, L = smoke.m.uniforms.light.value.copy(G.render.sun.color).multiplyScalar(.34 + .5 * (1 - G.render.night)); L.r += .08; L.g += .08; L.b += .1; smoke.flush(h); glow.flush(h);
   for (let i = 0; i < DEB; i++) { const d = deb[i]; if (d.l <= 0) continue; d.l -= dt; if (!d.still) {
     d.vy -= 22 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; d.rx += d.wx * dt; d.ry += d.wy * dt; const g = d.sy * .5; if (d.y < g) { d.y = g; d.vy *= -.38; d.vx *= .62; d.vz *= .62; d.wx *= .5; d.wy *= .5; if (Math.abs(d.vy) < .9) { d.still = true; d.rx = 0; } } }
     else if (d.l > .55) continue; const k = clamp(d.l * 2, 0, 1); m4.compose(p3.set(d.x, d.y, d.z), q.setFromEuler(e.set(d.rx, d.ry, 0)), s3.set(d.sx * k, d.sy * k, d.sz * k)); dm.setMatrixAt(i, m4); dm.instanceMatrix.needsUpdate = true; }

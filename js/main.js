@@ -40,7 +40,7 @@ function simulate(dt) {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min((now - last) / 1000, .25); last = now; if (dt <= 0) return;
-  simulate(dt); R.beginDyn(); G.player.camera(dt); beginDraw(); for (const a of G.actors.values()) a.draw(dt, G.focus); endDraw(); G.player.frame(dt); W.frame(); R.endDyn(); G.fx.frame(dt);
+  simulate(dt); R.beginDyn(); G.player.camera(dt); beginDraw(); for (const a of G.actors.values()) a.draw(dt, G.focus); endDraw(); G.player.frame(dt); W.frame(); G.combat.frame(); R.endDyn(); G.fx.frame(dt);
   if (G.drop && G.drop.t > G.time && Math.random() < .5) { const h = rand(0, 60); G.fx.fire(G.drop.x, h, G.drop.z, 0, 4, 0, 2.2, 0xff8a2a, 1.2, 1.2); }
   R.setTime((Date.now() / 1000 % 900) / 900); R.frame(dt, G.focus); R.iconTick(); G.ui.frame(dt); R.govern(dt);
 }

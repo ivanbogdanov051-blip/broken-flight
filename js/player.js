@@ -1,7 +1,8 @@
 // The local player: input, camera, inventory, building, looting.
 import * as THREE from '../lib/three.js';
 import { G, SLOTS, CELL, HALF, clamp, lerp, rand, hyp, r2, newId, angDiff } from './g.js';
-import { T, wallType } from './catalog.js';
+import { T, wallType, fullHp } from './catalog.js';
+import { styleOf, specOf } from './moves.js';
 import { keyOf, vertsOf } from './world.js';
 import { makeActor } from './actor.js';
 import { KIT } from './guard.js';
@@ -32,13 +33,19 @@ const lookDir = () => dir.set(Math.sin(P.yaw) * Math.cos(P.pitch), Math.sin(P.pi
 const aim = () => { const c = G.render.cam.position, d = lookDir(), h = W.ray(c, d, 90), k = h ? h.d : 60, p = G.me.pos; let x = c.x + d.x * k, y = c.y + d.y * k, z = c.z + d.z * k; for (const a of G.actors.values()) { if (a === G.me || a.dead || a.idle) continue; const vx = a.pos.x - c.x, vy = a.pos.y - c.y, vz = a.pos.z - c.z, t = vx * d.x + vy * d.y + vz * d.z; if (t > 3 && t < k && hyp(vx - d.x * t, vy - d.y * t, vz - d.z * t) < 1.1) { x = a.pos.x; y = a.pos.y + .2; z = a.pos.z; } } const l = hyp(x - p.x, y - p.y - .6, z - p.z) || 1; return { x: (x - p.x) / l, y: (y - p.y - .6) / l, z: (z - p.z) / l }; };
 
 // ---------- life ----------
+const beside = c => {                                      // a free spot next to a chest if there is room, else on the roof above it
+  const cap = new W.R.Capsule(.5, .36); W.stream(c);
+  for (let i = 0; i < 12; i++) { const a = i * .55, d = 1.5 + (i > 5 ? .8 : 0), px = c.x + Math.cos(a) * d, pz = c.z + Math.sin(a) * d, py = c.y + 1; if (!W.w.intersectionWithShape({ x: px, y: py, z: pz }, { x: 0, y: 0, z: 0, w: 1 }, cap, undefined, ((0xffff << 16) | 1) >>> 0) && !W.ray({ x: px, y: py, z: pz }, { x: (c.x - px) / d, y: 0, z: (c.z - pz) / d }, d - .7)) return { x: px, y: py, z: pz }; }
+  return { x: c.x, y: W.roofY(c.x, c.z) + 1.2, z: c.z };
+};
+P.home = () => {                                           // teleport to my richest chest; from there, on to the next one
+  const a = G.me; if (!a || a.dead) return; const l = W.chestsOf(G.net.pid), no = s => { G.sfx('no'); G.ui.toast(s); }; if (!l.length) return no('You have no chest yet. Build one first'); const w = G.combat.homeWait(a); if (w.s > 0) return no(w.why);
+  const i = l.findIndex(c => hyp(c.x - a.pos.x, c.y - a.pos.y, c.z - a.pos.z) < 6); if (i >= 0 && l.length < 2) return no('You are already at your chest'); if (P.homeT > G.time) return; P.homeT = G.time + 1.5; G.net.toHost({ k: 'home', id: l[(i + 1) % l.length].id });
+};
+P.arrive = c => { const a = G.me; if (a.dead) return; P.setUi(null); if (a.rag) a.rise(); const s = beside(c); a.dash = null; a.slam = false; a.teleport(s.x, s.y, s.z); a.noCrash = G.time + .5; P.yaw = a.yaw = Math.atan2(c.x - s.x, c.z - s.z); P.pitch = -.1; P.cam.set(s.x, s.y + .5, s.z); W.viewDirty = true; G.combat.warpFx(a.pos); };
 P.spawn = () => {
   const c = W.chestsOf(G.net.pid)[0]; let x = rand(-HALF, HALF) * .8, z = rand(-HALF, HALF) * .8, y = 55;
-  if (c) W.stream(c);
-  if (c) {                                                 // beside the richest chest if there is room, else on the roof above it
-    x = c.x; z = c.z; y = W.roofY(x, z) + 1.2; const R = W.R, cap = new R.Capsule(.5, .36);
-    for (let i = 0; i < 12; i++) { const a = i * .55, d = 1.5 + (i > 5 ? .8 : 0), px = c.x + Math.cos(a) * d, pz = c.z + Math.sin(a) * d, py = c.y + 1; if (!W.w.intersectionWithShape({ x: px, y: py, z: pz }, { x: 0, y: 0, z: 0, w: 1 }, cap, undefined, ((0xffff << 16) | 1) >>> 0) && !W.ray({ x: px, y: py, z: pz }, { x: (c.x - px) / d, y: 0, z: (c.z - pz) / d }, d - .7)) { x = px; y = py; z = pz; break; } }
-  }
+  if (c) ({ x, y, z } = beside(c));
   let a = G.me; if (!a) { a = G.me = makeActor({ id: G.net.id, pid: G.net.pid, name: G.profile.name, color: G.profile.color, kind: 'me', sim: true, inv: [] }); }
   a.revive(x, y, z); G.net.toHost({ k: 'spawn', n: a.life, name: G.profile.name }); if (!c) a.god = a.noCrash = G.time + 5; P.yaw = c ? Math.atan2(c.x - x, c.z - z) : rand(6); P.pitch = c ? -.1 : -.35; P.cam.set(x, y + 3, z); P.inv.fill(null); P.worn.clear(); a.worn = []; a.refit();
   if (!c) { KIT.forEach((t, i) => { P.inv[i] = t; }); G.ui.toast(G.touch ? 'You have a starter kit: land somewhere, tap Shape until it says Room, then tap Build' : 'You have a starter kit: pick a spot, press B until it says Room, and click to build'); } else G.ui.toast(`Back at your ${W.value(c) ? 'richest ' : ''}chest`);
@@ -97,7 +104,7 @@ P.hint = () => {
   const t = P.target; if (!t || G.me.dead) return null; const p = t.p, own = p && p.o === G.net.pid;
   if (t.it) return { key: 'E', s: `Pick up ${T[t.it.t].name}`, c: T[t.it.t].r }; if (!p) return null;
   if (T[p.t].k === 'chest') return own || !p.o ? { key: 'E', s: own ? `Open your chest (${p.c.length}/30)` : 'Open chest', x: own && !p.c.length } : { key: 'Hold E', s: `Pick the lock on ${p.on}'s chest`, k: P.hold / 3.5 };
-  if (GDOOR(p) && (own || !p.o)) return { key: 'E', s: p.op ? 'Close' : 'Open', x: own }; if (own) return { key: 'X', s: `Take back ${T[p.t].name}` }; return p.o ? { s: `${T[p.t].name}, built by ${p.on}`, hp: p.hp / T[p.t].hp } : null;
+  if (GDOOR(p) && (own || !p.o)) return { key: 'E', s: p.op ? 'Close' : 'Open', x: own }; if (own) return { key: 'X', s: `Take back ${T[p.t].name}` }; return p.o ? { s: `${T[p.t].name}, built by ${p.on}`, hp: p.hp / fullHp(T[p.t]) } : null;
 };
 function interact(dt) {
   const t = P.target, K = P.keys, e = P.tapE; P.tapE = false; if (!t) { P.hold = 0; return; }
@@ -127,9 +134,13 @@ P.bind = cv => {
     if (P.ui) { if (c === 'Escape' || (c === 'Tab' && P.ui === 'inv') || (c === 'KeyE' && P.ui === 'chest') || (c === 'KeyV' && P.ui === 'emote')) P.setUi(null); else if (P.ui === 'emote' && /^Digit\d$/.test(c)) P.emote(+c[5] || 10); return; }
     P.keys[c] = true; if (c === 'KeyE') P.tapE = true; if (c === 'Space') P.tapJ = true; if (G.me?.dead) { if (c === 'Space' && G.time - G.me.deadT > 2) P.spawn(); if (c === 'Enter' || c === 'KeyT') { e.preventDefault(); P.setUi('chat'); } return; }
     if (c === 'Escape') P.setUi('menu'); else if (c === 'Tab') P.setUi('inv'); else if (c === 'KeyT' || c === 'Enter') { e.preventDefault(); P.setUi('chat'); } else if (c === 'KeyV') P.setUi('emote'); else if (/^Digit\d$/.test(c)) { const n = (+c[5] || 10) - 1; P.select(P.sel === n ? n + 10 : n); }
-    else if (c === 'KeyR') P.turn(); else if (c === 'KeyB') P.shape(); else if (c === 'KeyQ') { if (P.inv[P.sel] !== null) { const t = P.remove(P.sel), p = G.me.pos, d = lookDir(); W.spawnMany([{ t, x: p.x + d.x, y: p.y + .4, z: p.z + d.z, vx: d.x * 4 + G.me.vel.x, vy: 3, vz: d.z * 4 + G.me.vel.z }], G.me); } }
+    else if (c === 'KeyR') P.special() || P.turn(); else if (c === 'KeyH') P.home(); else if (c === 'KeyB') P.shape(); else if (c === 'KeyQ') { if (P.inv[P.sel] !== null) { const t = P.remove(P.sel), p = G.me.pos, d = lookDir(); W.spawnMany([{ t, x: p.x + d.x, y: p.y + .4, z: p.z + d.z, vx: d.x * 4 + G.me.vel.x, vy: 3, vz: d.z * 4 + G.me.vel.z }], G.me); } }
     else if (c === 'KeyX') P.reclaim();
   });
+};
+P.special = () => {                                        // false: what I hold has no special attack
+  const a = G.me, s = specOf(T[a.held]); if (!s) return false; if (a.dead || a.rag || P.ui) return true; if (a.spT > G.time) { G.sfx('no'); return true; } a.yaw = P.yaw; const d = aim();
+  if (s.k === 'throw') { a.spT = G.time + s.cd; G.combat.throw(a, P.remove(P.sel), d, 1.45); } else G.combat.special(a, d); P.fireT = .35; return true;
 };
 P.turn = () => { P.rot = (P.rot + 1) & 3; };
 P.shape = () => { P.pat = (P.pat + 1) % PATTERNS.length; G.ui.describe(); G.ui.toast('Build mode: ' + PATTERNS[P.pat]); };
@@ -147,7 +158,7 @@ P.frame = dt => {
   if (!a.dead) {
     if ((tgT -= dt) < 0) { tgT = .08; findTarget(); } if (!P.ui) { interact(dt); if (P.keys.KeyF) vacuum(); } planGhost();
     const t = T[P.inv[P.sel]];
-    const fire = P.lmb || P.click; if (fire && P.fireT <= 0 && !P.ui && !a.rag) { P.click = false; if (t && t.k !== 'item') { const k = P.ghost.filter(g => g.i >= 0).map(g => `${g.x},${g.y},${g.z},${g.r}`).join(); if (!P.rep || (k && k !== P.lastPlace)) place(); P.rep = true; P.fireT = .17; } else if (P.rep || !P.use(P.sel)) { if (!t || !(t.wear || t.heal || t.rush)) { a.yaw = P.yaw; G.combat.swing(a, aim()); P.fireT = t ? .34 + t.m * .008 : .3; } P.rep = true; } else { P.rep = true; P.fireT = .3; } }
+    const fire = P.lmb || P.click; if (fire && P.fireT <= 0 && !P.ui && !a.rag) { P.click = false; if (t && t.k !== 'item') { const k = P.ghost.filter(g => g.i >= 0).map(g => `${g.x},${g.y},${g.z},${g.r}`).join(); if (!P.rep || (k && k !== P.lastPlace)) place(); P.rep = true; P.fireT = .17; } else if (P.rep || !P.use(P.sel)) { if (!t || !(t.wear || t.heal || t.rush)) { a.yaw = P.yaw; G.combat.swing(a, aim()); P.fireT = (t ? .34 + t.m * .008 : .42) * styleOf(T[a.held]).cd; } P.rep = true; } else { P.rep = true; P.fireT = .3; } }
     if (P.rmb) { P.rmb = false; if (t && !a.rag) { a.yaw = P.yaw; G.combat.throw(a, P.remove(P.sel), aim()); } }
   } else { P.target = null; P.ghost = []; }
   for (const g of P.ghost) { m4.compose(v3.set(g.x, g.y + .01, g.z), q.setFromAxisAngle(UP, g.r * Math.PI / 2), one); G.render.draw(T[g.t].g, m4, g.t, 0, g.i >= 0 ? OKC : BADC, g.i >= 0 ? .5 : .28); }

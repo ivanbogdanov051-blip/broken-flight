@@ -9,6 +9,12 @@ export const QUALITY = {
   medium: { pr: 1, shadow: 1024, bloom: 1, view: 260, parts: .75, msaa: 0 },
   high: { pr: 1.5, shadow: 2048, bloom: 1, view: 380, parts: 1, msaa: 4 },
 };
+// Phones have tiny pixels and GPUs that smooth edges almost for free, so they get their own levels.
+const PHONE = {
+  low: { pr: 1.4, shadow: 1024, reach: 42, bloom: 0, view: 150, parts: .35, msaa: 2 },
+  medium: { pr: 2, shadow: 2048, reach: 48, bloom: 0, view: 190, parts: .5, msaa: 4 },
+  high: { pr: 2.5, shadow: 2048, reach: 62, bloom: 1, view: 260, parts: .8, msaa: 4 },
+};
 
 // ---------- procedural texture array: rgb = shade, a = height ----------
 const TEX = 256, LAYERS = 17;
@@ -164,11 +170,15 @@ R.init = canvas => {
 
   R.lights = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xff8a3a, 0, 34, 1.8); l.userData.k = 0; sc.add(l); return l; });
   R.final = {
-    uniforms: { tDiffuse: { value: null }, uBlur: { value: 0 }, uHurt: { value: 0 }, uTime: U.uTime, uExp: { value: 1 }, uGrey: { value: 0 } },
+    uniforms: { tDiffuse: { value: null }, uBlur: { value: 0 }, uHurt: { value: 0 }, uTime: U.uTime, uExp: { value: 1 }, uGrey: { value: 0 }, uPx: { value: new THREE.Vector2(1, 1) }, uUp: { value: 0 } },
     vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `varying vec2 u; uniform sampler2D tDiffuse; uniform float uBlur,uHurt,uTime,uExp,uGrey;
+    fragmentShader: `varying vec2 u; uniform sampler2D tDiffuse; uniform float uBlur,uHurt,uTime,uExp,uGrey,uUp; uniform vec2 uPx;
+      vec3 S(float x,float y){ vec3 c=texture2D(tDiffuse,vec2(x,y)).rgb; return c/(1.+max(c.r,max(c.g,c.b))); }
+      // bicubic enlargement: sharp, without visible pixels
+      vec3 crisp(vec2 p){ vec2 s=p/uPx, c=floor(s-.5)+.5, f=s-c, w0=f*(-.5+f*(1.-.5*f)), w1=1.+f*f*(-2.5+1.5*f), w2=f*(.5+f*(2.-1.5*f)), w3=f*f*(-.5+.5*f), w=w1+w2, a=(c-1.)*uPx, b=(c+w2/w)*uPx, d=(c+2.)*uPx;
+        vec3 k=S(b.x,a.y)*w.x*w0.y+S(a.x,b.y)*w0.x*w.y+S(b.x,b.y)*w.x*w.y+S(d.x,b.y)*w3.x*w.y+S(b.x,d.y)*w.x*w3.y; k=clamp(k/(w.x*w0.y+w0.x*w.y+w.x*w.y+w3.x*w.y+w.x*w3.y),0.,.995); return k/(1.-max(k.r,max(k.g,k.b))); }
       vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
-      void main(){ vec2 c=u-.5; float r=dot(c,c); vec3 k=texture2D(tDiffuse,u).rgb;
+      void main(){ vec2 c=u-.5; float r=dot(c,c); vec3 k=uUp>.5?crisp(u):texture2D(tDiffuse,u).rgb;
         if(uBlur>.01){ float w=uBlur*smoothstep(.02,.4,r); vec2 s=c*w*.05; k*=.28; for(int i=1;i<7;i++){ k+=texture2D(tDiffuse,u-s*float(i)).rgb*.12; } k.r=mix(k.r,texture2D(tDiffuse,u-c*w*.02).r,.5); k.b=mix(k.b,texture2D(tDiffuse,u+c*w*.02).b,.5); }
         k=aces(k*uExp*.72); k=pow(k,vec3(1./2.2));
         k*=1.-r*.55; k=mix(k,vec3(dot(k,vec3(.3,.6,.1)))*vec3(1.,.93,.9),uGrey); k=mix(k,vec3(.75,.04,.02),uHurt*smoothstep(.06,.5,r));
@@ -177,26 +187,38 @@ R.init = canvas => {
   R.setTime(.32); R.apply(); addEventListener('resize', R.apply);
 };
 
-const guess = () => { if (G.mobile) return 'low'; const g = R.r.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'), s = e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; return /RTX|GTX|RX d|Apple M/i.test(s) ? 'high' : 'medium'; };
+const guess = () => { const g = R.r.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'), s = e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; return /RTX|GTX|RX d|Apple M/i.test(s) ? 'high' : 'medium'; };
+let most; const smooth = () => { if (most === undefined) { const g = R.r.getContext(); try { most = Math.max(0, ...g.getInternalformatParameter(g.RENDERBUFFER, g.RGBA16F, g.SAMPLES)); } catch { most = 0; } } return most; };   // how much edge smoothing this GPU offers
 R.apply = () => {                                       // (re)build everything that depends on quality or size
-  const q = G.settings.quality, Q = R.q = QUALITY[q] || QUALITY[R.auto || (R.auto = store.get('tier', null) || guess())], w = innerWidth, h = innerHeight;
-  R.scale = R.scale || 1; const pr = Math.min(devicePixelRatio, G.mobile ? Math.max(Q.pr, 1.3) : Q.pr) * R.scale;
-  R.r.setPixelRatio(pr); R.r.setSize(w, h); R.cam.aspect = w / h; R.cam.updateProjectionMatrix();
+  const q = G.settings.quality, Q = R.q = G.mobile ? PHONE[q] || PHONE[R.auto = 'medium'] : QUALITY[q] || QUALITY[R.auto || (R.auto = store.get('tier', null) || guess())], w = innerWidth, h = innerHeight, dpr = devicePixelRatio || 1;
+  R.scale = R.scale || 1; const pr = Math.min(dpr, Q.pr) * R.scale, out = G.mobile ? Math.max(pr, Math.min(dpr, 2.5)) : pr; R.H = h * pr;   // pr: what the 3D scene is drawn at, out: what reaches the screen
+  R.r.setPixelRatio(out); R.r.setSize(w, h); R.cam.aspect = w / h; R.cam.updateProjectionMatrix();
   R.sun.castShadow = Q.shadow > 0; if (Q.shadow && R.sun.shadow.mapSize.x !== Q.shadow) { R.sun.shadow.mapSize.set(Q.shadow, Q.shadow); if (R.sun.shadow.map) { R.sun.shadow.map.dispose(); R.sun.shadow.map = null; } }
+  const sc = R.sun.shadow.camera, sr = R.reach = Q.reach || 62; if (sc.right !== sr) { sc.left = sc.bottom = -sr; sc.right = sc.top = sr; sc.updateProjectionMatrix(); }
   R.composer?.renderTarget1.dispose(); R.composer?.renderTarget2.dispose(); R.bloom?.dispose?.();
-  const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: Q.msaa });
+  const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: Math.min(Q.msaa, smooth()) });
   const c = R.composer = new THREE.EffectComposer(R.r, rt); c.setPixelRatio(pr); c.setSize(w, h); c.addPass(new THREE.RenderPass(R.scene, R.cam));
   R.bloom = null; if (Q.bloom) c.addPass(R.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), .38, .55, 1.5));
   if (R.bloom) { const full = R.bloom.setSize.bind(R.bloom); R.bloom.setSize = (a, b) => full(a / 2, b / 2); R.bloom.setSize(w * pr, h * pr); }
-  R.fp = new THREE.ShaderPass(R.final); c.addPass(R.fp); R.fp.uniforms.uTime = U.uTime;
+  R.fp = new THREE.ShaderPass(R.final); c.addPass(R.fp); R.fp.uniforms.uTime = U.uTime; R.fp.uniforms.uPx.value.set(1 / Math.floor(w * pr), 1 / Math.floor(h * pr)); R.fp.uniforms.uUp.value = out > pr * 1.02 ? 1 : 0;
   R.scene.fog.near = Q.view * .35; R.scene.fog.far = Q.view; if (G.world) G.world.viewDirty = true;
 };
 
 // Frame-time governor: drops resolution first, then the quality tier.
-let acc = 0, cnt = 0, calm = 0;
+let acc = 0, cnt = 0, calm = 0, trial = null, hold = 0;
+// Phones: lower the resolution only while that really helps. In battery saver mode the browser itself limits the frame
+// rate, and a blurrier picture would gain nothing.
+const phone = R.phone = ms => {
+  const set = s => { R.scale = s; R.apply(); }, LOW = .64, back = () => { set(trial.s); trial = null; hold = 40; };
+  if (trial && ms < trial.ms * .9) trial = null;             // it helped: keep it
+  if (trial && (trial.n > 1 || R.scale <= LOW)) return back();   // two steps and no faster: sharp again
+  if (hold > 0) { hold--; return; }
+  if (ms > 21) { calm = 0; if (R.scale > LOW) { trial = trial || { ms, s: R.scale, n: 0 }; trial.n++; set(Math.max(LOW, R.scale - .16)); } }
+  else { trial = null; if (ms < 17.4 && R.scale < 1 && ++calm > 14) { calm = 0; set(Math.min(1, R.scale + .16)); } }
+};
 R.govern = dt => {
   if (G.settings.quality !== 'auto' || document.hidden || dt > .25) return;
-  acc += dt; if (++cnt < 90) return; const ms = acc / cnt * 1000; acc = cnt = 0;
+  acc += dt; if (++cnt < 90) return; const ms = acc / cnt * 1000; acc = cnt = 0; if (G.mobile) return phone(ms);
   if (ms > 20.5) { calm = 0; if (R.scale > .72) R.scale -= .14; else if (R.auto !== 'low') { R.auto = R.auto === 'high' ? 'medium' : 'low'; R.scale = 1; store.set('tier', R.auto); } else if (R.scale > .5) R.scale -= .1; else return; R.apply(); }
   else if (ms < 17.2 && R.scale < 1 && ++calm > 14) { calm = 0; R.scale = Math.min(1, R.scale + .14); R.apply(); }
 };
@@ -219,9 +241,9 @@ R.flash = (x, y, z, power, color = 0xff8a3a) => { const l = R.lights.reduce((a, 
 R.frame = (dt, focus) => {
   U.uTime.value = G.time % 3600;
   for (const l of R.lights) l.intensity = l.userData.k = l.userData.k * Math.exp(-dt * 7);
-  const s = 124 / R.sun.shadow.mapSize.x * 4, fx = Math.round(focus.x / s) * s, fz = Math.round(focus.z / s) * s, fy = Math.round(clamp(focus.y, 0, 90) / s) * s;
+  const s = R.reach * 2 / R.sun.shadow.mapSize.x * 4, fx = Math.round(focus.x / s) * s, fz = Math.round(focus.z / s) * s, fy = Math.round(clamp(focus.y, 0, 90) / s) * s;
   R.sun.target.position.set(fx, fy, fz); R.sun.position.set(fx, fy, fz).addScaledVector(R.sunDir, 160); R.sky.position.copy(R.cam.position);
-  const sm = R.r.shadowMap; sm.autoUpdate = false; if (R.q.msaa || (R.fr = (R.fr || 0) + 1) % 2) sm.needsUpdate = true;
+  const sm = R.r.shadowMap; sm.autoUpdate = false; if ((R.q.msaa && !G.mobile) || (R.fr = (R.fr || 0) + 1) % 2) sm.needsUpdate = true;
   R.composer.render(dt);
 };
 
@@ -231,7 +253,7 @@ let iconRT, iconScene, iconCam, iconCv;
 R.icon = (type, cb) => { const u = icons.get(type); if (u) return cb(u); queue.push([type, cb]); };
 R.iconTick = () => {
   if (!queue.length) return; const [type, cb] = queue.shift(); if (icons.has(type)) return cb(icons.get(type));
-  const S = 96;
+  const S = 128;
   if (!iconRT) {
     iconRT = new THREE.WebGLRenderTarget(S, S, { samples: 4 }); iconScene = new THREE.Scene(); iconCam = new THREE.PerspectiveCamera(28, 1, .1, 60); iconCv = document.createElement('canvas'); iconCv.width = iconCv.height = S;
     const l = new THREE.DirectionalLight(0xffffff, 3); l.position.set(2, 4, 3); iconScene.add(l, new THREE.HemisphereLight(0xffffff, 0x888888, 1.6)); iconScene.environment = R.env.texture;

@@ -5,6 +5,7 @@ import { G, GR, HALF, clamp, lerp, rand, hyp, angDiff, r2 } from './g.js';
 import { T, GEO } from './catalog.js';
 import { itemScale } from './world.js';
 import { EMOTES } from './emotes.js';
+import { STYLE, styleOf } from './moves.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), W = G.world;
 // part: size, parent, joint on parent, offset from joint to centre, mass
@@ -84,7 +85,7 @@ export class Actor {
   }
   free() { this.rag?.free(); W.ref.delete(this.col.handle); W.w.removeRigidBody(this.body); G.render.scene.remove(this.tag); this.tag.material.map.dispose(); this.tag.material.dispose(); }
   setSim(s) {
-    if (this.sim === s) return; this.sim = s;
+    if (this.sim === s) return; this.sim = s; this.dash = null;
     this.body.setBodyType(s ? RAPIER.RigidBodyType.Dynamic : RAPIER.RigidBodyType.KinematicPositionBased, true);
     this.net.p.copy(this.pos); this.pre = null; if (s) this.body.setLinvel(this.vel, true);
   }
@@ -219,7 +220,7 @@ export class Actor {
     for (let i = 0; i < 3; i++) {
       const sp = hyp(v.x, v.y, v.z); if (sp < 13) break;
       const h = W.w.castShape({ x: p.x, y: p.y + up, z: p.z }, ID, v, shape, 0, dt * 1.7, true, undefined, GR.qStatic), pc = h && W.ref.get(h.collider.handle); if (!pc?.id && pc?.id !== 0) break;
-      const n = h.normal1, vn = -(v.x * n.x + v.y * n.y + v.z * n.z); if (vn < 12 || T[pc.t].rub) break;
+      const n = h.normal1, vn = -(v.x * n.x + v.y * n.y + v.z * n.z); if (vn < 12 || T[pc.t].rub || (this.hitP === pc && this.hitPT > G.time)) break; this.hitP = pc; this.hitPT = G.time + .2;   // one crash, one blow
       const dmg = vn * vn * .36 * (1 + this.mods.ram) * (this.slam ? 1.6 : 1), hp = pc.hp, broke = W.hurt(pc, dmg, [r2(v.x / sp), r2(v.y / sp), r2(v.z / sp)], this.pid);
       G.fx.hit(h.witness1.x, h.witness1.y, h.witness1.z, true, T[pc.t].col); if (!broke) break;
       hit = true; const c = clamp(hp / dmg, .05, 1), k = 1 - .42 * c; v.x *= k; v.y *= k; v.z *= k; this.noCrash = G.time + .1;
@@ -287,10 +288,16 @@ export class Actor {
       if (this.held >= 0 && !this.boost) { A(5, -.75, 0, -.12); A(6, -.75); }
       g[6] += clamp(-this.pitch * .7 - lean * .75, -1, .7);
       if (this.swing > 0) {
-        this.swing = Math.max(0, this.swing - dt * 3.4); const k = 1 - this.swing, u = k < .3 ? lerp(-.8, -2.9, k / .3) : lerp(-2.9, -.1, Math.min(1, (k - .3) / .28));
-        A(5, u, 0, -.1); this.ang[15] = u; this.av[15] = 0; A(6, k < .3 ? -1.1 : -.1); this.ang[4] = k < .3 ? -.5 * k / .3 : lerp(-.5, .6, Math.min(1, (k - .3) / .3));
+        const st = styleOf(T[this.held]), jab = st === STYLE.jab; this.swing = Math.max(0, this.swing - dt * (jab ? 4.6 : st === STYLE.smash ? 2.7 : 3.4)); const k = 1 - this.swing, back = Math.min(1, k / .25), go = clamp((k - .25) / .25, 0, 1);
+        const arm = (x, e, tw) => { A(5, x, 0, -.1); A(6, e); this.ang[15] = x; this.ang[18] = e; this.ang[4] = tw; this.av[15] = this.av[18] = this.av[4] = 0; };
+        if (st === STYLE.slash || st === STYLE.bash) arm(-1.35, -.25, lerp(-1.25 * back, 1.1, go) * (k > .7 ? (1 - k) / .3 : 1));   // sweep from side to side
+        else if (st === STYLE.stab) arm(lerp(.9 * back, -.75, go), lerp(-.8 * back, .55, go), lerp(-.6 * back, .7, go));
+        else if (jab) arm(lerp(-.3, -1.5, go), lerp(-1.9 * back, -.05, go), lerp(-.45 * back, .65, go));
+        else { const u = k < .3 ? lerp(-.8, -2.9, k / .3) : lerp(-2.9, -.1, Math.min(1, (k - .3) / .28));
+          A(5, u, 0, -.1); this.ang[15] = u; this.av[15] = 0; A(6, k < .3 ? -1.1 : -.1); this.ang[4] = k < .3 ? -.5 * k / .3 : lerp(-.5, .6, Math.min(1, (k - .3) / .3)); }
       }
     }
+    if (this.spinT > G.time) { const k = 1 - (this.spinT - G.time) / .5; this.spin = -k * (2 - k) * Math.PI * 4; A(5, -.2, 0, -1.5); A(6, 0); A(3, -.2, 0, 1.5); }
     // floppy springs: limbs lag behind acceleration
     const ax = dt ? clamp((v.x - this.lastV.x) / dt, -160, 160) : 0, az = dt ? clamp((v.z - this.lastV.z) / dt, -160, 160) : 0, af = (ax * fs + az * fc) * .16, as = (ax * fc - az * fs) * .16; this.lastV.copy(v);
     const n = dt > .02 ? 3 : 2, h2 = Math.min(dt, .05) / n;
@@ -316,6 +323,7 @@ export class Actor {
     for (let i = 0; i < 11; i++) { m4.compose(this.wp[i], this.wq[i], PARTS[i].sv); mesh.setMatrixAt(o + i, m4); mesh.setColorAt(o + i, col); }
     for (let i = 0; i < DECO.length; i++) { const e = DECO[i], k = e[0]; a1.copy(e[2]).applyQuaternion(this.wq[k]).add(this.wp[k]); m4.compose(a1, this.wq[k], e[1]); mesh.setMatrixAt(o + 11 + i, m4); mesh.setColorAt(o + 11 + i, e[3] || dark); }
     if (this.sim && this.god > G.time && Math.random() < .3) G.fx.magic(p.x, p.y, p.z, 1, 0xfff0c0, 1);
+    if (this.trailT > G.time && d < 150) for (let i = 0; i < 3; i++) G.fx.fire(p.x + rand(-.3, .3), p.y + rand(-.7, .8), p.z + rand(-.3, .3), this.vel.x * .2, 0, this.vel.z * .2, .7, this.trailC, .35, 1.8);
     if (d < 150) this.drawGear();
     if (this.jet && !this.dead) {
       a3.set(0, -1, 0).applyQuaternion(this.wq[1]); if (this.boost) { const s = hyp(this.vel.x, this.vel.y, this.vel.z) || 1; a3.lerp(a2.copy(this.vel).multiplyScalar(-1 / s), .5).normalize(); }

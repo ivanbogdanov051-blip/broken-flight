@@ -17,6 +17,7 @@ const ACT = {
   grab: [() => { key('KeyE', true); P.tapE = true; P.vacT = setTimeout(() => key('KeyF', true), 280); }, () => { clearTimeout(P.vacT); key('KeyE', false); key('KeyF', false); }],
   slam: [() => key('KeyC', true), () => key('KeyC', false)],
   limp: [() => key('KeyG', true), () => key('KeyG', false)],
+  special: [() => P.special()], home: [null, () => P.home()],
   shape: [() => P.shape()], turn: [() => P.turn()], back: [() => P.reclaim()],
   chat: [null, () => P.setUi('chat')], emotes: [null, () => P.setUi('emote')], menu: [null, () => P.setUi('menu')],
 };

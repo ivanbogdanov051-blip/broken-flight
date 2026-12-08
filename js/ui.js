@@ -3,6 +3,7 @@ import { G, SLOTS, CHEST_SLOTS, HALF, clamp, hyp, store } from './g.js';
 import { T, RCOL, RARITY, describe } from './catalog.js';
 import { EMOTES } from './emotes.js';
 import { PATTERNS } from './player.js';
+import { specOf } from './moves.js';
 
 const $ = id => document.getElementById(id), U = G.ui = {}, W = G.world, el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const P = () => G.player; let bar = [], drag = -1;
@@ -54,8 +55,13 @@ const map = () => {
   for (const o of G.actors.values()) { if (o === a || o.dead || hyp(o.pos.x - px, 0, o.pos.z - pz) > R) continue; const [u, v] = to(o.pos.x, o.pos.z); x.fillStyle = o.color; x.strokeStyle = '#111'; x.lineWidth = 2; x.beginPath(); x.arc(u, v, o.kind === 'bot' ? 4 : 6, 0, 7); x.fill(); x.stroke(); } x.restore(); x.fillStyle = '#fff'; x.strokeStyle = '#111'; x.lineWidth = 2; x.beginPath(); x.moveTo(S / 2, S / 2 - 9); x.lineTo(S / 2 + 7, S / 2 + 7); x.lineTo(S / 2 - 7, S / 2 + 7); x.closePath(); x.fill(); x.stroke();
 };
 const board = () => { const m = new Map(); for (const p of W.frees) if (p.o && T[p.t].k === 'chest') { const e = m.get(p.o) || { n: p.on, v: 0, me: p.o === G.net.pid }; e.v += W.value(p); m.set(p.o, e); } const l = [...m.values()].filter(e => e.v || e.me).sort((a, b) => b.v - a.v), b = $('ranks'); b.replaceChildren(); l.forEach((e, i) => { if (i > 4 && !e.me) return; const r = el('li', e.me ? 'me' : ''); r.append(el('span', '', `${i + 1}. ${e.n}`), el('span', '', String(e.v))); b.append(r); }); $('board').hidden = !l.length; };
+const put = (e, s) => { if (e.textContent !== s) e.textContent = s; };
+const moves = a => {                                        // special attack and way home: ready, or how long until they are
+  const s = specOf(T[a.held]), k = s ? clamp((a.spT - G.time || 0) / s.cd, 0, 1) : 0, b = document.querySelector('[data-act=special]'); $('spec').hidden = !s || !!G.touch; b.hidden = !s; if (s) { put($('specN'), s.name); put(b.firstElementChild, s.name); for (const e of [$('spec'), b]) { e.style.setProperty('--k', k); e.classList.toggle('wait', k > 0); } }
+  const own = W.chestsOf(G.net.pid).length, w = own ? G.combat.homeWait(a).s : 0, h = $('home'), hb = document.querySelector('[data-act=home]'); h.hidden = !own || !!G.touch; h.classList.toggle('wait', w > 0); put($('homeN'), w ? `Go to chest in ${w} s` : 'Go to chest'); hb.hidden = !own; hb.classList.toggle('dim', w > 0); put(hb, w ? `${w} s` : 'Home');
+};
 let tm = 0, tb = 0; U.frame = dt => {
   const a = G.me; if (!a || !G.playing) return; $('hp').style.transform = `scaleX(${clamp(a.hp / 100, 0, 1)})`; $('hp').dataset.low = a.hp < 30; $('hpN').textContent = Math.ceil(Math.max(0, a.hp)); $('en').style.transform = `scaleX(${a.energy})`; const sp = hyp(a.vel.x, a.vel.y, a.vel.z); $('spd').textContent = Math.round(sp * 3.6);
   const h = P().ui ? null : P().hint(), e = $('hint'); e.hidden = !h; if (h) { $('hintK').textContent = h.key || ''; $('hintK').hidden = !h.key || G.touch; $('hintS').textContent = h.s + (h.x && !G.touch ? '   (X to take it back)' : ''); $('hintS').style.color = h.c !== undefined ? RCOL[h.c] : ''; $('hintP').style.width = (h.k || h.hp || 0) * 100 + '%'; }
-  if ((tm -= dt) < 0) { tm = .1; map(); } if ((tb -= dt) < 0) { tb = 2; board(); U.net(); } if (a.dead) $('respawn').disabled = G.time - a.deadT < 2;
+  if ((tm -= dt) < 0) { tm = .1; map(); moves(a); } if ((tb -= dt) < 0) { tb = 2; board(); U.net(); } if (a.dead) $('respawn').disabled = G.time - a.deadT < 2;
 };

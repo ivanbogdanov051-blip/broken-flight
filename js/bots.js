@@ -1,6 +1,7 @@
 // Bots. They fly with exactly the same physics and inputs as a player: loot, build a home, stash, raid, fight, show off.
 import { G, rand, pick, hyp, clamp, angDiff, HALF, LOT, CELL, r2 } from './g.js';
 import { T, CHEST, wallType, trapType } from './catalog.js';
+import { specOf } from './moves.js';
 import { freeLots } from './structures.js';
 import { EMOTES } from './emotes.js';
 import { makeActor, dropActor } from './actor.js';
@@ -36,7 +37,7 @@ function plan(a) {
 }
 
 function choose(a) {                                       // pick the next thing to do
-  const p = a.pos, chest = W.chestsOf(a.pid)[0]; a.modeT = G.time + rand(14, 26); a.target = null;
+  const p = a.pos, chest = W.chestsOf(a.pid)[0]; a.modeT = G.time + rand(14, 26); a.target = a.mode = null;
   if (!chest && a.inv.length >= 2) { a.mode = 'build'; a.plan = plan(a); a.modeT = G.time + 70; return; }
   if (chest && a.inv.length >= 8) { a.mode = 'stash'; a.target = chest; a.modeT = G.time + 35; return; }
   const r = Math.random();
@@ -65,11 +66,13 @@ function think(a, dt) {
   const foe = a.foe && G.actors.get(a.foe);
   if (foe && !foe.dead && a.foeT > t && d3(foe.pos, p) < 140) {
     const d = steer(a, { x: foe.pos.x, y: foe.pos.y, z: foe.pos.z }, 1.6, d3(foe.pos, p) > 14 && a.hp > 45 ? 1 : 0), dir = look(a, foe.pos); if (a.hp < 22 && Math.random() < .02) { a.foe = null; a.mode = null; }
+    const s = specOf(T[a.held]), near = s && (s.k === 'dash' ? 11 : s.k === 'shot' || s.k === 'beam' ? Math.min(s.r, 18) : s.r * .85);
+    if (s && d < near && !(a.spT > t) && Math.random() < .025 && G.combat.special(a, dir)) { a.hitT = t + .6; a.yaw = Math.atan2(dir.x, dir.z); a.spT += rand(1, 5); }
     if (!(a.hitT > t)) { if (d < 3.2) { a.hitT = t + rand(.5, .9); G.combat.swing(a, dir); } else if (d > 8 && d < 34 && a.inv.length && Math.random() < .03) { const k = a.inv.findIndex(i => T[i].boom) >= 0 ? a.inv.findIndex(i => T[i].boom) : a.inv.findIndex(i => T[i].k === 'item' && !T[i].wear); if (k >= 0) { a.hitT = t + rand(1, 2.2); const i = a.inv[k]; dir.y += d * .006; a.yaw = Math.atan2(dir.x, dir.z); G.combat.throw(a, i, dir); arm(a); } } }
     if (p.y - foe.pos.y > 5 && Math.hypot(p.x - foe.pos.x, p.z - foe.pos.z) < 3 && Math.random() < .05) I.slam = true; return;
   } else if (a.foe) { a.foe = null; a.mode = null; }
   if (!a.mode || t > a.modeT) { if (a.mode === 'loot' && a.target) (a.bad = a.bad || new Set()).add(a.target.id); choose(a); if (a.foe) return; }
-  const m = a.mode, g = a.target;
+  const m = a.mode, g = a.target; if (!g && m !== 'build' && m !== 'party') { a.mode = null; return; }
   if (m === 'loot') {
     if (!W.items.has(g.id)) { a.mode = null; return; } const d = steer(a, { x: g.x, y: g.y + .6, z: g.z }, 1.2);
     if (d < 3) { if (a.inv.length < 20) { G.net.H({ k: 'take', id: g.id }, a); G.sfx('pick', p); G.fx.magic(g.x, g.y, g.z, 5, 0xfff0b0, 2); } a.mode = null; } else if (a.block && a.block.p && d < 9 && !(a.hitT > t)) { a.hitT = t + .5; G.combat.swing(a, look(a, g)); }

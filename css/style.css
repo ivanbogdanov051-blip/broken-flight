@@ -90,6 +90,9 @@ label { font-weight: 600; font-size: 13px; color: var(--dim); }
 .boost i { background: var(--jet); }
 .meter span { position: absolute; inset: 0; text-align: center; font: 700 13px/20px "Segoe UI", sans-serif; }
 .speed { width: 84px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; } .speed b { font-size: 18px; }
+#spec { --k: 0; width: 138px; height: 20px; padding: 0 6px; border-radius: 3px; overflow: hidden; white-space: nowrap; font: 700 12.5px/20px "Segoe UI", sans-serif; background: linear-gradient(90deg, rgba(47, 125, 224, .85) calc(100% - var(--k) * 100%), rgba(18, 20, 23, .75) 0); }
+#spec kbd, #home kbd { padding: 2px 5px; box-shadow: none; font-size: 11px; text-shadow: none; } #spec.wait { color: var(--dim); }
+#home { margin-top: 5px; font-weight: 600; font-size: 13px; }
 #bar { display: grid; grid-template-columns: repeat(10, clamp(34px, 5vw, 50px)); gap: 4px; }
 .slot { position: relative; aspect-ratio: 1; padding: 0; background: rgba(24, 27, 31, .78); border-radius: 3px; box-shadow: inset 0 -3px 0 var(--r, transparent); overflow: hidden; min-width: 0; }
 .slot:hover { background: rgba(62, 68, 76, .9); }
@@ -131,6 +134,7 @@ html, body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; -webkit-
 #acts [data-act=jet] { width: 86px; height: 86px; right: 0; bottom: 0; font-size: 18px; background: rgba(255, 122, 26, .78); color: #1b1206; }
 #acts [data-act=boost] { width: 68px; height: 68px; right: 94px; bottom: 0; font-size: 15px; background: rgba(255, 122, 26, .5); }
 #acts [data-act=hit] { width: 72px; height: 72px; right: 4px; bottom: 96px; font-size: 15px; }
+#acts [data-act=special] { --k: 0; width: 64px; height: 64px; right: 4px; bottom: 176px; padding: 0 4px; font-size: 12px; background: conic-gradient(rgba(47, 125, 224, .85) calc(360deg - var(--k) * 360deg), rgba(24, 27, 31, .62) 0); } #pad button.wait { color: var(--dim); }
 #acts [data-act=throw] { width: 56px; height: 56px; right: 84px; bottom: 76px; }
 #acts [data-act=grab] { width: 60px; height: 60px; right: 70px; bottom: 140px; }
 #acts [data-act=slam] { width: 46px; height: 46px; right: 148px; bottom: 72px; font-size: 12px; }

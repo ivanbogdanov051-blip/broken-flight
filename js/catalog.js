@@ -1,6 +1,7 @@
 // Everything that can be carried or built: 430 items, 225 walls, 75 traps, 1 chest.
 // T is the master list; a thing's "type" is simply its index in T (order must stay stable: it is saved).
 import * as THREE from '../lib/three.js';
+import { styleOf, specOf } from './moves.js';
 
 const W = 0;                                // colour 0 = "tinted by the material"
 const K = 0x22252a, GY = 0x8a8f96, RD = 0xd63a2f, YE = 0xffc531, WH = 0xf4f1ea, BR = 0x7a4b28, GN = 0x4a9c3f, OR = 0xff7a1a, BL = 0x2f7de0, PK = 0xf28ab2;
@@ -181,6 +182,8 @@ const TT = [['Basic', 0xa3a8ae, 10, .7, 8, 20], ['Sturdy', 0x62b457, 10, 1, 14, 
 
 // ---------- build the master list ----------
 export const T = [], GEO = {}, BYNAME = {};
+// How much a piece can take. What players build is far tougher than the city, which is there to be flown through.
+export const fullHp = (t, nat) => Math.round(t.hp * (t.k === 'wall' ? (nat ? 2.5 : 8) : t.k === 'chest' && !nat ? 4 : 1));
 const rar = v => v >= 120 ? 4 : v >= 50 ? 3 : v >= 24 ? 2 : v >= 10 ? 1 : 0;
 const add = o => { o.i = T.length; o.r = rar(o.v); T.push(o); BYNAME[o.name] = o.i; return o; };
 
@@ -221,7 +224,7 @@ export const rareType = (r = Math.random) => bRare(r());
 
 export function describe(i) {
   const t = T[i], s = [];
-  if (t.k === 'wall') s.push(`${t.hp} HP`, 'click to build');
+  if (t.k === 'wall') s.push(`${fullHp(t)} HP`, 'click to build');
   else if (t.k === 'trap') s.push(t.tdmg ? `${t.tdmg} trap damage` : 'launches anyone', 'click to place');
   else if (t.k === 'chest') s.push('keeps your loot safe', 'click to place');
   else {
@@ -229,7 +232,7 @@ export function describe(i) {
     if (t.heal) s.push(`heals ${t.heal}`);
     if (t.rush) s.push(`${Math.round(t.rush)}s speed rush`);
     if (t.wear) { const w = t.wear, p = v => Math.round(v * w.mul * 100); if (w.armor) s.push(`+${p(w.armor)}% armor`); if (w.speed) s.push(`+${p(w.speed)}% speed`); if (w.jet) s.push(`+${p(w.jet)}% jetpack`); if (w.jump) s.push(`+${p(w.jump)}% jump`); if (w.ram) s.push(`+${p(w.ram)}% ram`); if (w.regen) s.push('heals over time'); s.push('click to wear'); }
-    s.push(`${t.dmg} dmg`);
+    s.push(`${t.dmg} dmg`); if (!t.wear && !t.heal && !t.rush && !t.boom) s.push(styleOf(t).say);
     if (t.brk > 1) s.push(`x${t.brk} vs walls`);
     if (t.fx && t.fx !== 'bounce') s.push({ slow: 'freezes', poison: 'poisons', burn: 'burns', lift: 'lifts targets' }[t.fx]);
   }
