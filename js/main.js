@@ -24,6 +24,7 @@ G.startGame = () => {
   if (G.playing) return; G.profile.name = G.net.cleanName($('name').value || G.profile.name); store.set('profile', G.profile);
   G.audioStart(); G.playing = true; document.body.classList.add('playing'); $('title').hidden = true; G.player.spawn(); G.ui.net();
   try { R.r.domElement.requestPointerLock()?.catch?.(() => {}); } catch { /* needs another click */ }
+  if (G.settings.full ?? G.mobile) G.full(true, true);
 };
 
 // Simulation runs in fixed steps; drawing runs whenever the browser can.

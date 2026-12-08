@@ -10,6 +10,7 @@ import { packP } from './world.js';
 import { makeActor, dropActor } from './actor.js';
 import { clock, budget, has, lose, KIT } from './guard.js';
 import { specOf } from './moves.js';
+import { priceOf, worthOf, onSale } from './shop.js';
 
 const params = new URLSearchParams(location.search), NS = 'broken-flight-v2-' + (params.get('room') || 'world').replace(/[^\w-]/g, '').slice(0, 20) + '-', SEATS = 16, W = G.world, F = G.guard;
 const rid = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join(''), bytes = h => Uint8Array.from(h.match(/../g) || [], x => parseInt(x, 16)), hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join(''), utf = s => new TextEncoder().encode(s);
@@ -24,7 +25,7 @@ let peer = null, gen = 0, retry = 0, lastLink = -9, want = null;
 
 const cleanName = s => (typeof s === 'string' ? s : '').replace(/[\u0000-\u001f\u007f​-‏‪-‮]/g, '').trim().slice(0, 16) || 'Pilot';
 const cleanHow = s => String(s || 'gravity').replace(/[\u0000-\u001f​-‏‪-‮]/g, '').slice(0, 60);
-const cleanCol = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#ffffff', cleanWorn = l => Array.isArray(l) ? l.filter(i => T[i]?.wear).slice(0, 4) : [], cleanInv = l => Array.isArray(l) ? l.filter(i => T[i]).slice(0, 60) : [];
+const cleanCol = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#ffffff', cleanWorn = l => Array.isArray(l) ? l.filter((t, i) => T[t]?.wear && l.findIndex(u => T[u]?.wear?.slot === T[t].wear.slot) === i).slice(0, 5) : [], cleanInv = l => Array.isArray(l) ? l.filter(i => T[i]).slice(0, 60) : [];
 N.cleanName = cleanName;
 const info = a => [a.id, a.pid, a.name, a.color, a.kind === 'bot' ? 1 : 0, a.worn, a.inv || [], a.idle ? 1 : 0, a.life || 0];
 
@@ -42,20 +43,20 @@ const setState = (s, text) => { N.state = s; N.text = text; G.ui?.net(); };
 
 // ---------- requests, judged by the referee. `a` is the actor asking; the referee's own player goes through here too ----------
 const num = v => typeof v === 'number' && isFinite(v), xyz = m => num(m.x) && num(m.y) && num(m.z);
-const ASK = new Set(['take', 'place', 'reclaim', 'pdmg', 'cput', 'cget', 'pick', 'door', 'use', 'inf', 'spawn', 'its', 'hit', 'boom', 'tfx', 'chat', 'kill', 'sync', 'atk', 'home']);
+const ASK = new Set(['take', 'place', 'reclaim', 'pdmg', 'cput', 'cget', 'pick', 'door', 'use', 'inf', 'spawn', 'its', 'hit', 'boom', 'tfx', 'chat', 'kill', 'sync', 'atk', 'home', 'sell', 'buy']);
 function H(m, a) {
   const p = m.id !== undefined ? W.pieces.get(m.id) : null, down = a.idle || (a.dead && !a.sim); a.inv = a.inv || [];
   switch (m.k) {
     case 'take': { const it = W.items.get(m.id); if (down || !it || a.inv.length >= 20 || !F.near(a, it, 7)) return; N.rule({ k: 'got', a: a.id, id: it.id, t: it.t }); break; }
     case 'place': { const back = []; for (const q of (Array.isArray(m.l) ? m.l : []).slice(0, 20)) { if (!q || !T[q.t] || !has(a, q.t)) continue; if (down || !xyz(q) || !F.near(a, q, 36) || !W.hostPlace({ ...q }, a.pid, a.name, a)) back.push(q.t); } if (back.length) tell(a, { k: 'back', l: back }); break; }
-    case 'reclaim': if (p && p.o === a.pid && !p.c?.length && a.inv.length < 20 && !down && F.near(a, p, 12)) { N.rule({ k: 'rem', id: p.id, a: a.id, t: p.t }); if (T[p.t].k === 'wall') { W.support(p); W.settle(p); } } break;
+    case 'reclaim': if (p && p.o === a.pid && !p.c?.length && a.inv.length < 20 && !down && F.near(a, p, 12)) { N.rule({ k: 'rem', id: p.id, a: a.id, t: p.t }); if (T[p.t].k === 'wall') W.support(p); if (T[p.t].k === 'wall' || T[p.t].b) W.settle(p); } break;
     case 'pdmg': { if (!p) return; const d = down ? 0 : F.wall(a, p, clamp(+m.d || 0, 0, 1e5)); if (d > 0) W.hostHurt(p, d, Array.isArray(m.v) ? [0, 1, 2].map(i => clamp(+m.v[i] || 0, -2, 2)) : null, a.pid); if (m.dead && W.pieces.has(p.id)) tell(a, { k: 'fixp', id: p.id, p: p.nat ? 0 : packP(p), hp: p.hp }); break; }
     case 'cput': if (!has(a, m.t)) return; if (p?.c && p.c.length < CHEST_SLOTS && !down && F.near(a, p, 9)) N.rule({ k: 'cmv', id: p.id, a: a.id, t: m.t, d: 1 }); else tell(a, { k: 'back', l: [m.t], s: 'The chest is full' }); break;
     case 'cget': if (!p?.c || !p.c.includes(m.t) || down || a.inv.length >= 20 || !F.near(a, p, 9)) return; if (!F.lock(a, p)) { if (budget(a, 'jam', .4, 1)) tell(a, { k: 'note', s: 'The lock jammed. Try again' }); return; }
       N.rule({ k: 'cmv', id: p.id, a: a.id, t: m.t, d: -1 }); if (p.o && p.o !== a.pid && !(p.warn > G.time)) { p.warn = G.time + 8; N.notify(p.o, `${a.name} is stealing from your chest!`, 'alarm'); } break;
     case 'pick': if (p?.o && p.o !== a.pid && !down && F.near(a, p, 7)) { a.pickId = p.id; a.pickAt = clock(); if (!(p.warn2 > G.time)) { p.warn2 = G.time + 8; N.notify(p.o, `${a.name} is picking the lock on your chest!`, 'alarm'); } } break;
     case 'door': if (p && (!p.o || p.o === a.pid) && !down && F.near(a, p, 9) && budget(a, 'door', 4, 6)) N.rule({ k: 'door', id: p.id, op: p.op ? 0 : 1 }); break;
-    case 'use': if (has(a, m.t) && (T[m.t].heal || T[m.t].rush) && !down) N.rule({ k: 'use', a: a.id, t: m.t }); break;
+    case 'use': if (has(a, m.t) && (T[m.t].heal || T[m.t].rush || T[m.t].mt?.frail) && !down) N.rule({ k: 'use', a: a.id, t: m.t }); break;
     case 'inf': if (!budget(a, 'inf', 3, 12)) return; if (!a.sim) { a.name = cleanName(m.n); a.color = cleanCol(m.c); } a.worn = cleanWorn(m.w).filter(t => has(a, t)); a.refit(); a.drawTag(); N.cast({ k: 'inf', a: info(a) }); break;
     case 'spawn': { const n = +m.n | 0; if (!a.sim && (n <= (a.life || 0) || n > (a.life || 0) + 50 || !(a.idle || (a.fallen === a.life && clock() - a.deadAt > 1.4)))) return; const first = a.idle !== false; if (!a.sim && m.name) a.name = cleanName(m.name); N.rule({ k: 'born', a: a.id, n, kit: W.chestsOf(a.pid).length ? 0 : 1 }); if (first) N.rule({ k: 'sys', s: `${a.name} joined` }); break; }
     case 'its': {                                           // dropping or throwing: only what they really carry
@@ -72,14 +73,20 @@ function H(m, a) {
     case 'boom': {                                          // only a real bomb or a real mine explodes, with its own strength
       if (!xyz(m) || a.idle) return; const b = { k: 'boom', x: r2(m.x), y: r2(m.y), z: r2(m.z), by: a.id, src: a.id };
       if (p) { const t = T[p.t]; if (t.g !== 'mine' || !F.near(a, p, 5)) return; N.rule({ ...b, x: p.x, y: p.y + .2, z: p.z, by: 0, r: 4.5 + t.tier * .8, d: t.tdmg, how: `${p.on ? p.on + "'s" : 'a'} ${t.name}` }); if (W.pieces.has(p.id)) W.hostHurt(p, 1e5, [0, 1, 0], null); return; }
-      const it = W.items.get(m.it), t = it && T[it.t]; if (!t?.boom || it.by !== a.id || G.time - it.born > 6 || hyp(it.x - m.x, it.y - m.y, it.z - m.z) > 26) return; W.unspawn(it.id); N.cast({ k: 'itx', id: it.id }); N.rule({ ...b, r: t.boom, d: t.dmg, how: `an exploding ${t.name}` }); break;
+      const it = W.items.get(m.it), t = it && T[it.t]; if (!t?.boom || it.by !== a.id || G.time - it.born > 6 || hyp(it.x - m.x, it.y - m.y, it.z - m.z) > 26) return; W.unspawn(it.id); N.cast({ k: 'itx', id: it.id }); N.rule({ ...b, ty: it.t, r: t.boom, d: t.dmg, how: `an exploding ${t.name}` }); break;
     }
     case 'atk': {                                           // a special attack: they need the item, and the last one must have cooled down
-      const s = m.t === -1 ? specOf(null) : has(a, m.t) && specOf(T[m.t]); if (!s || s.k === 'throw' || down || !Array.isArray(m.d) || m.d.length !== 3 || !m.d.every(num) || Math.abs(hyp(...m.d) - 1) > .1) return;
-      if (!a.sim && a.sp && clock() - a.sp.at < specOf(T[a.sp.t]).cd * .8) return; const e = { k: 'atk', a: a.id, t: m.t, d: m.d.map(r2) }; N.cast(e, a.id); if (!a.sim) G.onMsg(e); break;
+      const worn = m.w ? 1 : 0, s = m.t === -1 && !worn ? specOf(null) : has(a, m.t) && (!worn || a.worn.includes(m.t)) && specOf(T[m.t]); if (!s || s.k === 'throw' || down || !Array.isArray(m.d) || m.d.length !== 3 || !m.d.every(num) || Math.abs(hyp(...m.d) - 1) > .1) return;
+      if (!a.sim && !F.rested(a, m.t, worn)) return; const e = { k: 'atk', a: a.id, t: m.t, w: worn, d: m.d.map(r2) }; N.cast(e, a.id); if (!a.sim) G.onMsg(e); break;
     }
     case 'home': {                                          // back to their own chest, but not out of a fight or with stolen loot
       if (!p?.c || p.o !== a.pid || down || !budget(a, 'home', .3, 2)) return; const w = G.combat.homeWait(a); if (w.s > (a.sim ? 0 : 1)) return tell(a, { k: 'note', s: w.why }); N.rule({ k: 'home', a: a.id, id: p.id }); break;
+    }
+    case 'sell': {                                          // like going home: not in a fight, and not with loot that was just stolen
+      if (!has(a, m.t)) return; const w = G.combat.homeWait(a).s; if (down || w > (a.sim ? 0 : 1) || !budget(a, 'shop', 8, 40)) return tell(a, { k: 'back', l: [m.t], s: 'The shop is closed to you right now' }); N.rule({ k: 'sell', a: a.id, t: m.t }); break;
+    }
+    case 'buy': {
+      if (!T[m.t] || down) return; const no = s => tell(a, { k: 'note', s }), w = G.combat.homeWait(a).s; if (w > (a.sim ? 0 : 1) || !budget(a, 'shop', 8, 40)) return no('The shop is closed to you right now'); if (!onSale(m.t)) return no('That is sold out'); if (a.inv.length >= 20) return no('Your 20 slots are full'); if (W.coins(a.pid) < priceOf(m.t)) return no('You do not have enough coins'); N.rule({ k: 'buy', a: a.id, t: m.t }); break;
     }
     case 'tfx': if (p && T[p.t].k === 'trap' && xyz(m) && budget(a, 'tfx', 12, 20)) { const e = { k: 'tfx', id: p.id, x: m.x, y: m.y, z: m.z }; N.cast(e, a.id); if (!a.sim) G.onMsg(e); } break;
     case 'chat': { const s = String(m.s || '').slice(0, 120); if (s && budget(a, 'chat', .8, 4)) N.rule({ k: 'chat', id: a.id, s }); break; }
@@ -100,7 +107,7 @@ G.onMsg = m => {
     case 'itx': W.unspawn(m.id); break;
     case 'use': if (a) { lose(a, m.t); if (!a.sim) a.exp = Math.min(100, (a.exp ?? 100) + (T[m.t]?.heal || 0)); } break;
     case 'born': if (a) { a.inv = m.kit ? KIT.slice() : []; if (!a.sim) { F.born(a, m.n); a.worn = []; a.refit(); } a.idle = false; if (mine) N.bornLife = m.n; G.ui.net(); } break;
-    case 'php': if (p) { p.hp = m.hp; W.dirty.add(T[p.t].g); } break;
+    case 'php': if (p) { p.hp = m.hp; W.redraw(p); } break;
     case 'brk': if (m.th && G.actors.has(m.th)) G.combat.stole(G.actors.get(m.th)); if (p) W.shatter(p, m.v); W.forget(m.id); break;
     case 'col': W.collapse(m.ids); for (const i of m.ids) W.forget(i); break;
     case 'add': { const q = W.unpackP(m.p); if (a) lose(a, m.p[1]); if (q && W.add(q)) G.fx?.built(q); break; }
@@ -109,12 +116,15 @@ G.onMsg = m => {
     case 'mv': if (p) W.moveFree(p, m.y); break;
     case 'door': if (p) { W.setDoor(p, m.op); p.m = Date.now(); } break;
     case 'cmv': if (p?.c && a && T[m.t]) { p.m = Date.now(); if (p.nat) p.touched = 1; if (m.d > 0) { lose(a, m.t); p.c.push(m.t); } else { const i = p.c.indexOf(m.t); if (i >= 0) p.c.splice(i, 1); a.inv.push(m.t); if (mine) G.player.receive([m.t]); } if (m.d < 0 && p.o && p.o !== a.pid) G.combat.stole(a); G.ui.chestChanged(p); } break;
-    case 'atk': if (a && !a.sim && Array.isArray(m.d) && m.d.every(num) && specOf(T[m.t])) { F.special(a, m.t); G.combat.play(a, m.t, { x: m.d[0], y: m.d[1], z: m.d[2] }); } break;
+    case 'atk': if (a && !a.sim && Array.isArray(m.d) && m.d.every(num) && specOf(T[m.t]) && (!m.w || T[m.t]?.wear)) { F.special(a, m.t, m.w); G.combat.play(a, m.t, { x: m.d[0], y: m.d[1], z: m.d[2] }, m.w); } break;
+    case 'sell': if (a && T[m.t]) { lose(a, m.t); W.setCoins(a.pid, W.coins(a.pid) + worthOf(m.t)); if (mine) G.ui.sold(m.t); } break;
+    case 'buy': if (a && T[m.t]) { W.setCoins(a.pid, W.coins(a.pid) - priceOf(m.t)); a.inv.push(m.t); if (mine) { G.player.receive([m.t]); G.sfx('coin'); } } break;
+    case 'bank': if (typeof m.p === 'string' && num(m.c) && num(m.m)) W.setCoins(m.p, m.c, m.m); break;
     case 'home': if (a && p?.c) { a.homeAt = clock(); G.combat.warpFx(a.pos); if (mine) G.player.arrive(p); else if (!a.sim) a.homeTo = { x: p.x, z: p.z, t: clock() + 4 }; } break;
     case 'cset': if (p?.c) { p.c = cleanInv(m.c).slice(0, CHEST_SLOTS); p.m = Date.now(); G.ui.chestChanged(p); } break;
     case 'regen': W.regen(m.s); break;
     case 'boom': if (xyz(m) && (G.auth || m.src !== N.id)) G.combat.boom(m); break;
-    case 'hit': { const b = G.actors.get(m.to); G.combat.fought(b, G.actors.get(m.by)); if (b?.sim) G.combat.take(b, m); else if (b && b.kind !== 'bot') F.struck(b, m); break; }
+    case 'hit': { const b = G.actors.get(m.to); G.combat.fought(b, G.actors.get(m.by)); if (b?.sim) G.combat.take(b, m); else if (b && b.kind !== 'bot') F.struck(b, m); const o = G.actors.get(m.by); if (o && !o.sim) o.exp = Math.min(100, (o.exp ?? 100) + m.d * ((T[m.t]?.mt?.leech || 0) + (o.mods.leech || 0))); break; }
     case 'tfx': if (p && T[p.t].k === 'trap') G.combat.trapFx(p, m); break;
     case 'chat': { const b = G.actors.get(m.id); if (b) { b.speak(String(m.s)); G.ui.chat(b.name, String(m.s), b.color); } break; }
     case 'kill': G.ui.feed(m); break;
@@ -127,7 +137,7 @@ G.onMsg = m => {
     case 'dg': digest(m); break;
   }
 };
-const EVENTS = new Set(['S', 'ip', 'got', 'its', 'itx', 'use', 'born', 'php', 'brk', 'col', 'add', 'rem', 'fixp', 'mv', 'door', 'cmv', 'cset', 'regen', 'boom', 'hit', 'tfx', 'chat', 'kill', 'back', 'note', 'drop', 'inf', 'bye', 'sys', 'dg', 'atk', 'home']);
+const EVENTS = new Set(['S', 'ip', 'got', 'its', 'itx', 'use', 'born', 'php', 'brk', 'col', 'add', 'rem', 'fixp', 'mv', 'door', 'cmv', 'cset', 'regen', 'boom', 'hit', 'tfx', 'chat', 'kill', 'back', 'note', 'drop', 'inf', 'bye', 'sys', 'dg', 'atk', 'home', 'sell', 'buy', 'bank']);
 function addInfo(i, full) {
   if (!Array.isArray(i) || typeof i[0] !== 'string') return; let a = G.actors.get(i[0]); if (i[0] === N.id) { if (a && full) a.inv = cleanInv(i[6]); return; }
   if (!a) { a = makeActor({ id: i[0], pid: String(i[1]), name: cleanName(i[2]), color: cleanCol(i[3]), kind: i[4] ? 'bot' : 'net', worn: cleanWorn(i[5]), inv: cleanInv(i[6]) }); if (!i[4]) { F.born(a, +i[8] || 0); a.idle = a.dead = !!i[7]; } if (a.idle) a.teleport(0, -60, 0); }
@@ -136,7 +146,7 @@ function addInfo(i, full) {
 
 // ---------- periodic sync ----------
 let tS = 0, tI = 0, tG = 0, tH = 0, tD = 0, tP = 0, off = 0, offs = '', dgBad = 0;
-const sum = () => { let n = 0, c = 0, b = 0, i = 0, l = 0; for (const p of W.pieces.values()) if (!p.nat) { n++; c += p.c?.length || 0; } for (const s of W.structs) b += s.missing.size; for (const id of W.items.keys()) { i++; l = (l + id.charCodeAt(id.length - 1) * 31 + id.charCodeAt(id.length - 2)) | 0; } return [n, c, b, i, l]; };
+const sum = () => { let n = 0, c = 0, b = 0, i = 0, l = 0, $ = 0; for (const e of W.bank.values()) $ += e[0]; for (const p of W.pieces.values()) if (!p.nat) { n++; c += p.c?.length || 0; } for (const s of W.structs) b += s.missing.size; for (const id of W.items.keys()) { i++; l = (l + id.charCodeAt(id.length - 1) * 31 + id.charCodeAt(id.length - 2)) | 0; } return [n, c, b, i, l, $]; };
 const digest = m => { const s = sum(); if (s.every((v, i) => v === m.s[i])) dgBad = 0; else if (++dgBad > 1) { dgBad = 0; N.resyncs = (N.resyncs || 0) + 1; N.toHost({ k: 'sync' }); } };   // my copy drifted: ask for a fresh one
 N.tick = dt => {
   tS += dt; tI += dt; tG += dt; tH += dt; tD += dt;

@@ -2,8 +2,10 @@
 
 Multiplayer ragdoll jetpack chaos in the browser. You are a stack of boxes with a jetpack that is far too strong. Smash through buildings, grab what falls out, and build a base that keeps your loot safe from bots and other players.
 
-- 430 items, 225 walls, 75 traps, 200 destructible structures
-- Every kind of item fights differently: 43 special attacks plus slashes, stabs, smashes and jabs
+- 1,460 items (73 kinds in 20 materials), 225 walls, 75 traps, 200 destructible structures
+- Every kind of item fights differently: special attacks plus slashes, stabs, smashes and jabs
+- Every material changes what an item does, and worn items have abilities of their own
+- A shop where you sell loot for coins and buy new things
 - Full ragdolls: crash too hard and you go limp, and the jetpack still works while you do
 - Buildings collapse when you knock out what holds them up
 - One public world that everyone joins automatically
@@ -36,28 +38,59 @@ Add `?room=anything` to the link for a separate private world.
 | Shift | Sprint on the ground, boost in the air |
 | Left click | Hit, build, wear or eat what you hold |
 | R | Special attack of the item you hold (bare hands have one too) |
+| Z | Ability of what you wear: uses the next one that is ready (to choose one, select it in your bar and press R) |
 | Right click | Throw what you hold |
 | E | Pick up, open doors and chests (hold to pick a lock) |
 | F | Hold to vacuum up nearby loot |
 | B / R | Build mode (single, row, stack, room, house) / rotate what you build |
+| N | Shop |
 | X | Take back something you built |
 | H | Teleport to your chest (press again there for your next chest) |
 | C | Ground slam |
 | G | Go limp |
 | Q | Drop |
 | V / T | Emotes / chat |
+| P | Full screen |
 | 1–0, wheel | Pick a slot (press a number twice for the second row) |
 | Tab / Esc | Inventory / settings |
 
 ### On a phone
 
-Left thumb moves (push all the way to sprint), right thumb looks. Dragging on a button also looks around, so you can steer while you hold **Jet** or **Boost**. Tap a slot to hold that item. The blue button is the special attack of what you hold, and **Home** takes you to your chest. Hold **Grab** to vacuum up loot or pick a lock. **Shape** and **Turn** appear when you hold something you can build with.
+Left thumb moves (push all the way to sprint), right thumb looks. Dragging on a button also looks around, so you can steer while you hold **Jet** or **Boost**. Tap a slot to hold that item. The blue button is the special attack of what you hold, and **Home** takes you to your chest. Hold **Grab** to vacuum up loot or pick a lock. **Shape** and **Turn** appear when you hold something you can build with. Purple buttons are the abilities of what you wear. iPhone browsers without full screen: tap Share, then **Add to Home Screen**.
+
+## Materials
+
+| Material | In your hand | When worn |
+| --- | --- | --- |
+| Wooden | Quick | Jump |
+| Stone | Breaks walls | Armor |
+| Rusty | Weakens armor | Ram |
+| Steel | Longer reach | Armor |
+| Rubber | Huge knockback | Soft landings |
+| Frozen | Freezes | Fireproof |
+| Toxic | Poisons | Poison proof |
+| Golden | 20% chance of double damage | Speed |
+| Molten | Burns | Freeze proof |
+| Cosmic | Lifts targets | Jetpack |
+| Glass | Hits very hard, can shatter | Speed |
+| Candy | Glues feet down | Heals over time |
+| Feather | Super fast | Jump, glide |
+| Magnetic | Pulls targets in | Ram |
+| Obsidian | Crushes walls | Armor, ram |
+| Charged | Cuts jetpacks for a moment | Speed, shock proof |
+| Crystal | Special recharges twice as fast | Faster abilities |
+| Unstable | Explodes when thrown | A lot of ram |
+| Cursed | Steals health | Hits heal you |
+| Phantom | Hits through walls and armor | Armor, speed |
+
+Shapes (cubes, spheres, rings, stairs and so on) become big blocks when you place them. Aim at the upper part of a block to stack on it. Press B to switch between building and hitting. Placed shapes keep the effect of their material: molten ones burn intruders, rubber ones bounce, unstable ones explode when they break.
 
 ## Rules
 
 - You carry 20 objects. When you die or leave, all of them fall to the floor.
 - Chests hold 30 objects and are the only safe storage. You respawn next to your most valuable one.
 - You can teleport to your chest at any time, except for 10 seconds after a fight and 30 seconds after stealing from someone else's chest.
+- Coins are safe when you die. The shop buys at an item's worth, sells at four times that, and has new offers every five minutes. It is closed to you while you cannot teleport home.
 - Walls you build are more than three times as strong as the same walls in the city. Wood stops a fast player, steel and obsidian stop nearly everything.
 - Others can pick the lock on your chest or smash it. You get an alarm either way.
 - Harmful traps ignore their owner.
@@ -77,7 +110,7 @@ A world holds 16 players; extra players go to another one.
 
 - Each player has a secret key in their browser, so nobody can pose as you or open your doors.
 - All players share a ledger of who carries what. Items that were never picked up cannot be used, thrown or stored.
-- Speed, reach, damage, special attacks, teleporting home, explosions, lock picking and health are checked by the other players.
+- Speed, reach, damage, special attacks, worn abilities, coins, teleporting home, explosions, lock picking and health are checked by the other players.
 - The referee is checked the same way: loot from nowhere or bases broken from afar count as cheating.
 - When more than half of the other players catch someone cheating, that player is removed for 30 minutes.
 - Saved worlds are sealed. A save that was edited by hand is ignored.
@@ -93,6 +126,7 @@ Without a server this cannot be perfect. Aim bots and seeing through walls canno
 | `js/world.js` | Building pieces, loose items, destruction, saving |
 | `js/actor.js` | Movement, crashing, ragdolls, animation |
 | `js/moves.js` | Swing style and special attack of every item |
+| `js/shop.js` | Prices and offers |
 | `js/combat.js` | Hitting, special attacks, throwing, explosions, traps |
 | `js/bots.js` | Bot behavior |
 | `js/net.js` | Connections, referee, votes, syncing |

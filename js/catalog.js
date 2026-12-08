@@ -1,4 +1,4 @@
-// Everything that can be carried or built: 430 items, 225 walls, 75 traps, 1 chest.
+// Everything that can be carried or built: 1460 items (73 kinds in 20 materials), 225 walls, 75 traps, 1 chest.
 // T is the master list; a thing's "type" is simply its index in T (order must stay stable: it is saved).
 import * as THREE from '../lib/three.js';
 import { styleOf, specOf } from './moves.js';
@@ -66,17 +66,18 @@ const prism = (poly, t) => {                // polygon in xy extruded along z by
 
 // ---------- item archetypes ----------
 // c: category, d: damage, v: value, m: mass; wear: {slot, y, z, s, ...bonuses}
+// put (shapes): how it stands when placed: s: width in metres, ry: turned by, hull: solid shape (box, ball, hull or mesh)
 const P = Math.PI;
 const A = [
   // shapes
-  ['cube', 'Cube', { c: 'shape', d: 14, v: 5, m: 6 }, [['b', .6, .6, .6]]],
-  ['sphere', 'Sphere', { c: 'shape', d: 14, v: 5, m: 5, ball: 1 }, [['s', .36]]],
-  ['pyramid', 'Pyramid', { c: 'shape', d: 18, v: 6, m: 5 }, [['y', 0, .48, .62]]],
-  ['cylinder', 'Cylinder', { c: 'shape', d: 14, v: 5, m: 6 }, [['c', .3, .3, .64]]],
-  ['ring', 'Ring', { c: 'shape', d: 13, v: 7, m: 4 }, [['t', .32, .12]]],
-  ['hex', 'Hex Prism', { c: 'shape', d: 15, v: 6, m: 6 }, [['x', .38, .38, .42]]],
-  ['star', 'Star', { c: 'shape', d: 20, v: 9, m: 4 }, [['y', 0, .22, .4, 0, .3], ['y', 0, .22, .4, 0, -.3, 0, 0, P], ['y', 0, .22, .4, .3, 0, 0, 0, 0, 0, -P / 2], ['y', 0, .22, .4, -.3, 0, 0, 0, 0, 0, P / 2], ['y', 0, .22, .4, 0, 0, .3, 0, P / 2], ['y', 0, .22, .4, 0, 0, -.3, 0, -P / 2]]],
-  ['gem', 'Gem', { c: 'shape', d: 16, v: 14, m: 3 }, [['o', .4]]],
+  ['cube', 'Cube', { c: 'shape', d: 14, v: 5, m: 6, put: { s: 2, hull: 'box' } }, [['b', .6, .6, .6]]],
+  ['sphere', 'Sphere', { c: 'shape', d: 14, v: 5, m: 5, ball: 1, put: { s: 2, hull: 'ball' } }, [['s', .36]]],
+  ['pyramid', 'Pyramid', { c: 'shape', d: 18, v: 6, m: 5, put: { s: 2.4, ry: P / 4, hull: 'hull' } }, [['y', 0, .48, .62]]],
+  ['cylinder', 'Cylinder', { c: 'shape', d: 14, v: 5, m: 6, put: { s: 2, hull: 'hull' } }, [['c', .3, .3, .64]]],
+  ['ring', 'Ring', { c: 'shape', d: 13, v: 7, m: 4, put: { s: 5.6, hull: 'mesh' } }, [['t', .32, .12]]],
+  ['hex', 'Hex Prism', { c: 'shape', d: 15, v: 6, m: 6, put: { s: 2.2, hull: 'hull' } }, [['x', .38, .38, .42]]],
+  ['star', 'Star', { c: 'shape', d: 20, v: 9, m: 4, put: { s: 2.6, hull: 'hull' } }, [['y', 0, .22, .4, 0, .3], ['y', 0, .22, .4, 0, -.3, 0, 0, P], ['y', 0, .22, .4, .3, 0, 0, 0, 0, 0, -P / 2], ['y', 0, .22, .4, -.3, 0, 0, 0, 0, 0, P / 2], ['y', 0, .22, .4, 0, 0, .3, 0, P / 2], ['y', 0, .22, .4, 0, 0, -.3, 0, -P / 2]]],
+  ['gem', 'Gem', { c: 'shape', d: 16, v: 14, m: 3, put: { s: 2.2, hull: 'hull' } }, [['o', .4]]],
   // weapons (handle at the bottom, business end up)
   ['sword', 'Sword', { c: 'weapon', d: 34, v: 16, m: 4 }, [['b', .1, 1.15, .035, 0, .42], ['b', .36, .07, .1, 0, -.18, 0, YE], ['c', .035, .035, .28, 0, -.34, 0, BR], ['s', .06, 0, -.5, 0, YE]]],
   ['hammer', 'Sledgehammer', { c: 'weapon', d: 46, v: 18, m: 12, brk: 2.4 }, [['c', .04, .045, 1.2, 0, 0, 0, BR], ['b', .58, .28, .28, 0, .62]]],
@@ -118,13 +119,61 @@ const A = [
   ['anvil', 'Anvil', { c: 'junk', d: 55, v: 16, m: 40 }, [['b', .72, .18, .3, 0, .2], ['c', 0, .12, .3, .5, .2, 0, 0, 0, 0, -P / 2], ['b', .26, .2, .22, 0, .02], ['b', .46, .12, .34, 0, -.13]]],
   ['duck', 'Rubber Duck', { c: 'junk', d: 12, v: 18, m: 1, bounce: .9 }, [['s', .28, 0, 0, 0], ['s', .18, 0, .34, .14], ['b', .12, .05, .14, 0, .32, .34, OR], ['s', .03, .08, .4, .28, K], ['s', .03, -.08, .4, .28, K], ['y', 0, .12, .2, 0, .1, -.28, 0, -.9]]],
 ];
-// material variants: name, tint, texture layer, rough, metal (<0 = glows), damage x, value x, rarity weight, effect
+const ring = (n, r, f) => Array.from({ length: n }, (_, i) => f(Math.sin(i * 2 * P / n) * r, Math.cos(i * 2 * P / n) * r, i * 2 * P / n, i));
+const B2 = [                                                // added later. Always add at the end: the order is saved
+  ['dome', 'Dome', { c: 'shape', d: 14, v: 6, m: 6, put: { s: 3, hull: 'hull' } }, [['h', .38], ['c', .38, .38, .03]]],
+  ['cross', 'Cross', { c: 'shape', d: 17, v: 8, m: 6, put: { s: 2.4, hull: 'mesh' } }, [['b', .72, .24, .24], ['b', .24, .72, .24]]],
+  ['heart', 'Heart', { c: 'shape', d: 15, v: 12, m: 4, put: { s: 2.4, hull: 'hull' } }, [['s', .19, .14, .12], ['s', .19, -.14, .12], ['c', .315, .02, .42, 0, -.15]]],
+  ['disc', 'Disc', { c: 'shape', d: 16, v: 6, m: 4, put: { s: 4, hull: 'hull' } }, [['c', .4, .4, .05]]],
+  ['stairs', 'Stairs', { c: 'shape', d: 18, v: 7, m: 8, put: { s: 2, hull: 'mesh' } }, [['b', .6, .15, .6, 0, -.225, 0], ['b', .6, .15, .45, 0, -.075, .075], ['b', .6, .15, .3, 0, .075, .15], ['b', .6, .15, .15, 0, .225, .225]]],
+  ['katana', 'Katana', { c: 'weapon', d: 33, v: 20, m: 3 }, [['b', .06, .75, .025, 0, .3], ['b', .055, .5, .024, -.045, .86, 0, 0, 0, 0, .16], ['c', .1, .1, .025, 0, -.09, 0, YE], ['c', .032, .032, .36, 0, -.28, 0, K], ['b', .075, .03, .075, 0, -.2, 0, RD], ['b', .075, .03, .075, 0, -.33, 0, RD]]],
+  ['trident', 'Trident', { c: 'weapon', d: 37, v: 22, m: 5, thr: 1.7 }, [['c', .03, .03, 1.5, 0, -.1, 0, BR], ['b', .46, .06, .06, 0, .66], ...[-.2, 0, .2].flatMap(x => [['c', .025, .03, .3, x, .82], ['y', 0, .06, .18, x, 1.05]])]],
+  ['flail', 'Flail', { c: 'weapon', d: 42, v: 21, m: 10 }, [['c', .04, .045, .7, 0, -.25, 0, BR], ...[0, 1, 2, 3].map(i => ['t', .045, .014, .02 * i, .16 + i * .085, 0, GY, 0, i % 2 * P / 2]), ['s', .2, .1, .66], ...ring(6, .22, (x, z, r) => ['y', 0, .05, .13, .1 + x, .66, z, 0, P / 2, 0, -r]), ['y', 0, .05, .14, .1, .92]]],
+  ['boomerang', 'Boomerang', { c: 'weapon', d: 27, v: 14, m: 2, thr: 1.8 }, [['b', .12, .62, .04, .17, .16, 0, 0, 0, 0, .7], ['b', .12, .62, .04, .17, -.16, 0, 0, 0, 0, -.7], ['b', .125, .08, .045, .02, .33, 0, RD, 0, 0, .7], ['b', .125, .08, .045, .02, -.33, 0, RD, 0, 0, -.7]]],
+  ['shovel', 'Shovel', { c: 'weapon', d: 31, v: 13, m: 6, brk: 2.2 }, [['c', .03, .03, 1, 0, -.1, 0, BR], ['b', .3, .34, .035, 0, .55], ['y', 0, .21, .16, 0, .79, 0, 0, 0, P / 4], ['b', .22, .05, .05, 0, -.6, 0, K]]],
+  ['umbrella', 'Umbrella', { c: 'weapon', d: 24, v: 16, m: 2, knock: 2.2, glide: 1 }, [['c', .02, .02, 1.1, 0, -.1, 0, K], ['c', .03, .46, .26, 0, .4], ['c', 0, .02, .1, 0, .56, 0, GY], ['t', .07, .02, .06, -.65, 0, BR]]],
+  ['blaster', 'Blaster', { c: 'weapon', d: 22, v: 26, m: 4 }, [['b', .16, .56, .2, 0, .2], ['c', .05, .05, .3, 0, .58, .02, K], ['t', .07, .02, 0, .52, .02, 0x4fe0ff, P / 2], ['t', .07, .02, 0, .62, .02, 0x4fe0ff, P / 2], ['b', .1, .12, .3, 0, 0, -.16, K, .3], ['b', .05, .3, .06, 0, .25, .13, YE]]],
+  ['keyboard', 'Keyboard', { c: 'weapon', d: 25, v: 12, m: 3, knock: 1.6 }, [['b', .34, 1, .05], ...[0, 1, 2, 3, 4, 5, 6, 7].flatMap(i => [-.1, 0, .1].map(x => ['b', .075, .085, .03, x, -.4 + i * .112, .035, i === 7 && x > 0 ? RD : K]))]],
+  ['propeller', 'Propeller Hat', { c: 'wear', d: 8, v: 26, m: 1, wear: { slot: 'head', y: -.14, jump: .2, glide: 1 } }, [['h', .25], ['c', .34, .34, .03, 0, .01, .1, RD], ['c', .02, .02, .16, 0, .3, 0, K], ['b', .62, .02, .09, 0, .38, 0, YE, .15, 0, 0, 16]]],
+  ['wizard', 'Wizard Hat', { c: 'wear', d: 9, v: 30, m: 1, wear: { slot: 'head', y: .02, cool: .2 } }, [['c', .4, .4, .03], ['c', .12, .25, .34, 0, .17], ['c', .02, .12, .3, .05, .47, 0, 0, 0, 0, -.35], ['c', .255, .26, .05, 0, .045, 0, YE], ['o', .05, 0, .2, .2, YE]]],
+  ['mask', 'Ninja Mask', { c: 'wear', d: 8, v: 28, m: 1, wear: { slot: 'face', y: 0, speed: .08, jump: .1 } }, [['b', .4, .17, .05, 0, -.09], ['b', .4, .06, .05, 0, .1], ['b', .09, .04, .03, .24, .02, -.02, 0, 0, 0, .5], ['b', .09, .04, .03, .25, -.04, -.02, 0, 0, 0, -.3]]],
+  ['shell', 'Turtle Shell', { c: 'wear', d: 15, v: 30, m: 9, wear: { slot: 'back', y: 0, armor: .22 } }, [['s', .3, 0, .06], ['s', .3, 0, -.06], ['b', .5, .6, .05, 0, 0, .12, WH], ...ring(5, .17, (x, y, r) => ['x', .07, .09, .05, x, y, -.24, BR, P / 2]), ['x', .08, .1, .05, 0, 0, -.29, BR, P / 2]]],
+  ['cape', 'Cape', { c: 'wear', d: 7, v: 24, m: 1, wear: { slot: 'back', y: -.22, speed: .1, glide: 1 } }, [['b', .46, .08, .05, 0, .5, .08], ['b', .5, .5, .03, 0, .24, .03, 0, .12], ['b', .56, .5, .03, 0, -.22, -.06, 0, .25], ['s', .04, .2, .5, .12, YE], ['s', .04, -.2, .5, .12, YE]]],
+  ['boots', 'Spring Boots', { c: 'wear', d: 14, v: 25, m: 4, wear: { slot: 'feet', y: 0, jump: .35, soft: 1 } }, [['b', .23, .2, .24, 0, .12, -.02], ['b', .23, .12, .36, 0, .06, .05], ['t', .08, .02, 0, -.03, .02, GY, P / 2], ['t', .08, .02, 0, -.08, .02, GY, P / 2], ['b', .22, .03, .34, 0, -.12, .04, K]]],
+  ['freezer', 'Frost Bomb', { c: 'boom', d: 34, v: 16, m: 3, boom: 8, bfx: 'slow' }, [['i', .24], ['t', .25, .03, 0, 0, 0, 0xbfefff, P / 2], ['c', .05, .05, .1, 0, .26, 0, K], ['s', .04, 0, .34, 0, 0x7fe0ff]]],
+  ['void', 'Black Hole Bomb', { c: 'boom', d: 30, v: 26, m: 4, ball: 1, boom: 10, suck: 1 }, [['s', .2, 0, 0, 0, 0x08060f], ['t', .3, .035, 0, 0, 0, 0, P / 2 - .3, 0, 0, 5], ['t', .25, .02, 0, 0, 0, 0x8a5cff, P / 2 - .3]]],
+  ['molotov', 'Fire Bottle', { c: 'boom', d: 36, v: 13, m: 2, boom: 6, bfx: 'burn' }, [['c', .11, .11, .32], ['c', .04, .11, .12, 0, .22], ['c', .04, .04, .12, 0, .34], ['b', .06, .14, .06, .02, .43, 0, WH, 0, 0, -.3], ['s', .05, .05, .52, 0, OR]]],
+  ['pizza', 'Pizza', { c: 'food', d: 8, v: 12, m: 2, heal: 45 }, [['c', .36, .36, .04], ['t', .34, .04, 0, .02, 0, BR, P / 2], ['c', .32, .32, .02, 0, .03, 0, YE], ...ring(6, .2, (x, z) => ['c', .06, .06, .02, x, .045, z, RD])]],
+  ['donut', 'Donut', { c: 'food', d: 7, v: 9, m: 1, heal: 25, rush: 4 }, [['t', .18, .1, 0, 0, 0, 0xd9a05a, P / 2], ['t', .18, .095, 0, .02, 0, 0, P / 2], ...ring(9, .18, (x, z, r, i) => ['b', .05, .02, .02, x, .12, z, [WH, YE, BL][i % 3], 0, r * 2])]],
+  ['coffee', 'Coffee', { c: 'food', d: 9, v: 14, m: 1, rush: 20 }, [['c', .15, .11, .34], ['c', .16, .16, .04, 0, .18, 0, K], ['c', .146, .134, .12, 0, .02, 0, BR], ['c', .012, .012, .16, .06, .26, 0, RD]]],
+  ['melon', 'Watermelon', { c: 'food', d: 16, v: 9, m: 6, heal: 40, ball: 1 }, [['s', .3], ...[0, 1, 2, 3].map(i => ['t', .298, .012, 0, 0, 0, 0x1e5a22, 0, i * P / 4]), ['c', .015, .02, .08, 0, .32, 0, BR]]],
+  ['tire', 'Tire', { c: 'junk', d: 22, v: 7, m: 9, knock: 1.8, bounce: .8 }, [['t', .3, .13], ['c', .2, .2, .12, 0, 0, 0, GY, P / 2], ['c', .06, .06, .16, 0, 0, 0, K, P / 2]]],
+  ['cactus', 'Cactus', { c: 'junk', d: 32, v: 13, m: 5 }, [['c', .18, .14, .22, 0, -.36, 0, 0xc06a3c], ['c', .12, .13, .62, 0, .04], ['s', .12, 0, .35], ['c', .06, .06, .2, .19, .06, 0, 0, 0, 0, P / 2], ['c', .06, .06, .2, .27, .15], ['c', .06, .06, .16, -.18, -.04, 0, 0, 0, 0, P / 2], ['c', .06, .06, .18, -.24, .04], ['o', .07, .03, .49, 0, PK]]],
+  ['gnome', 'Garden Gnome', { c: 'junk', d: 26, v: 17, m: 7 }, [['c', .16, .2, .34, 0, -.14], ['s', .14, 0, .12, 0, 0xf0c09a], ['c', 0, .17, .36, 0, .36, 0, RD], ['c', .13, .02, .24, 0, -.02, .09, WH], ['s', .035, 0, .13, .14, 0xe89a7a], ['b', .12, .08, .2, .1, -.33, .06, K], ['b', .12, .08, .2, -.1, -.33, .06, K], ['b', .34, .06, .36, 0, -.1, 0, K]]],
+  ['trophy', 'Trophy', { c: 'junk', d: 28, v: 32, m: 6 }, [['c', .22, .1, .34, 0, .2], ['c', .04, .05, .16, 0, -.04], ['b', .28, .14, .28, 0, -.18, 0, K], ['t', .1, .025, .24, .22], ['t', .1, .025, -.24, .22], ['o', .07, 0, .2, .18, WH]]],
+];
+// material variants: name, tint, texture layer, rough, metal (<0 = glows), damage x, value x, rarity weight, effect,
+// and what makes it special: sp: time between hits x, brk: walls x, kn: push x, thr: throw x, m: weight x, reach: + metres, crit/frail: chance,
+// leech: share of damage you get back, cool: special recharge x, ghost: through walls and armor, pull, boom: explodes when thrown, tr: see-through,
+// hp: strength as a placed shape, wear: bonus when worn, safe: effect it protects from; say/ws: the same in words
 const IM = [
-  ['Wooden', 0xb98350, 1, .85, 0, .8, .7, 24, ''], ['Stone', 0x9b9a94, 5, .9, 0, 1, .9, 22, ''],
-  ['Rusty', 0xb5653a, 11, .85, .5, 1.05, 1, 17, ''], ['Steel', 0xc3ccd6, 10, .32, .9, 1.3, 1.6, 12, ''],
-  ['Rubber', 0x3f464f, 15, .7, 0, .9, 1.3, 9, 'bounce'], ['Frozen', 0x9fdcf5, 9, .12, .1, 1.35, 2.2, 6, 'slow'],
-  ['Toxic', 0x8be02a, 14, .5, -.7, 1.45, 2.6, 4.5, 'poison'], ['Golden', 0xffc04a, 12, .22, 1, 1.5, 5, 2.8, ''],
-  ['Molten', 0xff5a1c, 5, .6, -1, 1.8, 6, 1.8, 'burn'], ['Cosmic', 0x8a5cff, 14, .25, -1, 2.2, 10, .9, 'lift'],
+  ['Wooden', 0xb98350, 1, .85, 0, .8, .7, 24, '', { sp: .85, hp: 700, wear: { jump: .06 }, say: 'quick', ws: '+jump' }], ['Stone', 0x9b9a94, 5, .9, 0, 1, .9, 22, '', { sp: 1.1, brk: 1.5, m: 1.3, hp: 2200, wear: { armor: .05 }, say: 'breaks walls', ws: '+armor' }],
+  ['Rusty', 0xb5653a, 11, .85, .5, 1.05, 1, 17, 'rust', { hp: 3000, wear: { ram: .15 }, say: 'weakens armor', ws: '+ram' }], ['Steel', 0xc3ccd6, 10, .32, .9, 1.3, 1.6, 12, '', { reach: .6, thr: 1.15, hp: 5700, wear: { armor: .08 }, say: 'longer reach', ws: '+armor' }],
+  ['Rubber', 0x3f464f, 15, .7, 0, .9, 1.3, 9, 'bounce', { kn: 2, hp: 3000, wear: { soft: .5 }, say: 'huge knockback', ws: 'soft landings' }], ['Frozen', 0x9fdcf5, 9, .12, .1, 1.35, 2.2, 6, 'slow', { hp: 1000, wear: {}, safe: 'burn', say: 'freezes', ws: 'fireproof' }],
+  ['Toxic', 0x8be02a, 14, .5, -.7, 1.45, 2.6, 4.5, 'poison', { hp: 1500, wear: {}, safe: 'poison', say: 'poisons', ws: 'poison proof' }], ['Golden', 0xffc04a, 12, .22, 1, 1.5, 5, 2.8, '', { crit: .2, hp: 4000, wear: { speed: .06 }, say: '20% chance of double damage', ws: '+speed' }],
+  ['Molten', 0xff5a1c, 5, .6, -1, 1.8, 6, 1.8, 'burn', { hp: 2500, wear: {}, safe: 'slow', say: 'burns', ws: 'freeze proof' }], ['Cosmic', 0x8a5cff, 14, .25, -1, 2.2, 10, .9, 'lift', { hp: 6500, wear: { jet: .1 }, say: 'lifts targets', ws: '+jetpack' }],
+];
+const IM2 = [
+  ['Glass', 0xd6f2f6, 8, .05, .1, 1.9, 1.4, 8, '', { frail: .12, tr: .42, hp: 320, wear: { speed: .1 }, say: 'hits very hard but can shatter', ws: '+speed' }],
+  ['Candy', 0xff8fc4, 3, .25, 0, .95, 1.5, 8, 'sticky', { hp: 800, wear: { regen: .8 }, say: 'glues feet down', ws: 'heals over time' }],
+  ['Feather', 0xfbfaf4, 0, .95, 0, .75, 1.8, 6, '', { sp: .62, m: .3, thr: 1.2, hp: 400, wear: { jump: .15, glide: 1 }, say: 'super fast', ws: '+jump, you glide' }],
+  ['Magnetic', 0xd0433c, 10, .3, .7, 1.2, 2.2, 5, '', { pull: 1, kn: 1.3, hp: 3500, wear: { ram: .25 }, say: 'pulls targets in', ws: '+ram' }],
+  ['Obsidian', 0x3a3048, 13, .1, .35, 1.5, 3, 3.5, '', { sp: 1.2, brk: 2, m: 1.6, hp: 8800, wear: { armor: .1, ram: .15 }, say: 'crushes walls', ws: '+armor, +ram' }],
+  ['Charged', 0xffe84a, 14, .3, -.8, 1.35, 3.2, 3, 'shock', { hp: 3000, wear: { speed: .1 }, safe: 'shock', say: 'cuts their jetpack', ws: '+speed, shock proof' }],
+  ['Crystal', 0xff9af0, 13, .04, -.25, 1.3, 4, 2.4, '', { cool: .55, hp: 2400, wear: { cool: .12 }, say: 'special recharges twice as fast', ws: 'faster abilities' }],
+  ['Unstable', 0xff2f6a, 16, .5, -1, 1.5, 3.5, 2.4, '', { boom: 3.6, kn: 1.5, hp: 900, wear: { ram: .5 }, say: 'explodes when thrown', ws: '+++ram' }],
+  ['Cursed', 0x8d1030, 5, .5, -.5, 1.6, 6.5, 1.5, '', { leech: .3, hp: 3500, wear: { leech: .06 }, say: 'steals health', ws: 'hits heal you' }],
+  ['Phantom', 0xa8fff0, 8, .2, -.45, 1.6, 7.5, 1.2, '', { ghost: 1, tr: .5, hp: 1800, wear: { armor: .05, speed: .05 }, say: 'hits through walls and armor', ws: '+armor, +speed' }],
 ];
 export const RARITY = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
 export const RCOL = ['#b9bec6', '#6fcf63', '#4aa8ff', '#c077ff', '#ffb02e'];
@@ -187,31 +236,39 @@ export const fullHp = (t, nat) => Math.round(t.hp * (t.k === 'wall' ? (nat ? 2.5
 const rar = v => v >= 120 ? 4 : v >= 50 ? 3 : v >= 24 ? 2 : v >= 10 ? 1 : 0;
 const add = o => { o.i = T.length; o.r = rar(o.v); T.push(o); BYNAME[o.name] = o.i; return o; };
 
-for (const [g, n, st, parts] of A) {
+const shapeOf = ([g, , st, parts]) => {
   const geo = assemble(parts); geo.computeBoundingBox(); const b = geo.boundingBox, c = b.getCenter(new THREE.Vector3());
   geo.translate(-c.x, -c.y, -c.z); geo.computeBoundingBox(); geo.computeBoundingSphere();
-  GEO[g] = { geo, half: b.getSize(new THREE.Vector3()).multiplyScalar(.5), ball: st.ball ? Math.max(.12, b.max.x) : 0, cy: c.y };
-  for (const [mn, tint, layer, ro, me, dm, vm, w, fx] of IM)
-    add({ k: 'item', g, name: `${mn} ${n}`, cat: st.c, col: tint, mat: [layer, ro, me], dmg: Math.round(st.d * dm), v: Math.max(1, Math.round(st.v * vm)), w: w * (st.c === 'junk' || st.c === 'shape' ? 1.2 : 1), m: st.m, fx,
-      brk: st.brk || 1, knock: st.knock || 1, thr: st.thr || 1, boom: st.boom ? st.boom * (1 + vm * .06) : 0, fly: st.fly, heal: st.heal ? Math.round(st.heal * (.8 + vm * .12)) : 0, rush: st.rush ? st.rush * (.8 + vm * .2) : 0,
+  GEO[g] = { geo, half: b.getSize(new THREE.Vector3()).multiplyScalar(.5), ball: st.ball ? Math.max(.12, b.max.x) : 0, cy: c.y }; const u = st.put; if (!u) return;
+  const big = geo.clone().rotateY(u.ry || 0); big.computeBoundingBox(); const z = big.boundingBox.getSize(new THREE.Vector3()), k = u.s / Math.max(z.x, z.z); big.scale(k, k, k); big.translate(0, z.y * k / 2, 0);   // the same shape as a building block, standing on y = 0
+  const uv = big.attributes.uv; for (let i = 0; i < uv.array.length; i++) uv.array[i] *= k; big.computeBoundingSphere(); GEO[g + '_b'] = { geo: big, half: z.multiplyScalar(k / 2), solid: u.hull };
+};
+const items = ([g, n, st], mats) => {
+  for (const [mn, tint, layer, ro, me, dm, vm, w, fx, x] of mats)
+    add({ k: 'item', g, name: `${mn} ${n}`, cat: st.c, col: tint, mat: [layer, ro, me], dmg: Math.round(st.d * dm), v: Math.max(1, Math.round(st.v * vm)), w: w * (st.c === 'junk' || st.c === 'shape' ? 1.2 : 1), m: st.m * (x.m || 1), fx, mt: x, tr: x.tr || 0,
+      ...(st.put && { put: 1, cls: 'block', b: g + '_b', hp: x.hp, rub: fx === 'bounce' }), sp: x.sp || 1, cool: x.cool || 1, reach: x.reach || 0, glide: st.glide, bfx: st.bfx, suck: st.suck,
+      brk: (st.brk || 1) * (x.brk || 1), knock: (st.knock || 1) * (x.kn || 1), thr: (st.thr || 1) * (x.thr || 1), boom: st.boom ? st.boom * (1 + vm * .06) * (x.boom ? 1.3 : 1) : x.boom || 0, fly: st.fly, heal: st.heal ? Math.round(st.heal * (.8 + vm * .12)) : 0, rush: st.rush ? st.rush * (.8 + vm * .2) : 0,
       wear: st.wear && { ...st.wear, mul: .8 + Math.min(vm, 6) * .2 }, bounce: fx === 'bounce' ? .85 : st.bounce || .25 });
-}
+};
+[...A, ...B2].forEach(shapeOf); A.forEach(a => items(a, IM));
 for (const g in F) {
   const f = F[g]; f.geo.computeBoundingSphere(); GEO[g] = { geo: f.geo, form: f, half: new THREE.Vector3(...(f.cls === 'flat' ? [2, .15, 2] : f.cls === 'vol' ? [2, 2, 2] : f.cls === 'post' ? [.45, 2, .45] : [2, g === 'half' || g === 'battlement' ? 1 : 2, .2])) };
   if (f.door) { GEO[g + '_door'] = { geo: assemble([['b', ...f.door.slice(0, 3), 0, 0, 0], g === 'door' ? ['s', .07, .7, 0, .12, YE] : ['b', .4, .06, .06, 0, .12, .6, K]]) }; }
   for (const [mn, tint, layer, ro, me, hp, v, w, tr] of WM)
-    add({ k: 'wall', g, cls: f.cls, name: `${mn} ${f.n}`, col: tint, mat: [layer, ro, me], hp: Math.round(hp * f.hp), v, w: w * (g === 'wall' ? 2.6 : g === 'floor' || g === 'door' ? 1.8 : 1), m: 14, dmg: 18, tr: tr || 0, rub: mn === 'Rubber', wm: mn, brk: 1.4, knock: 1.5, thr: 1, bounce: .2 });
+    add({ k: 'wall', put: 1, g, cls: f.cls, name: `${mn} ${f.n}`, col: tint, mat: [layer, ro, me], hp: Math.round(hp * f.hp), v, w: w * (g === 'wall' ? 2.6 : g === 'floor' || g === 'door' ? 1.8 : 1), m: 14, dmg: 18, tr: tr || 0, rub: mn === 'Rubber', wm: mn, brk: 1.4, knock: 1.5, thr: 1, bounce: .2 });
 }
 for (const [g, n, d, parts] of TR) {
   const geo = assemble(parts); geo.computeBoundingBox(); geo.computeBoundingSphere(); const b = geo.boundingBox;
   GEO[g] = { geo, half: b.getSize(new THREE.Vector3()).multiplyScalar(.5), trap: 1 };
-  TT.forEach(([tn, tint, layer, mul, v, w], tier) => add({ k: 'trap', g, cls: 'free', name: `${tn} ${n}`, col: g === 'glue' ? 0xe9d98a : g === 'slick' ? 0xa8e4fa : tint, mat: [layer, .4, g === 'slick' ? 0 : .6], tdmg: Math.round(d * mul), mul, tier, hp: 60 + 70 * tier, v, w, m: 8, dmg: 16, brk: 1, knock: 1, thr: 1, bounce: .2 }));
+  TT.forEach(([tn, tint, layer, mul, v, w], tier) => add({ k: 'trap', put: 1, g, cls: 'free', name: `${tn} ${n}`, col: g === 'glue' ? 0xe9d98a : g === 'slick' ? 0xa8e4fa : tint, mat: [layer, .4, g === 'slick' ? 0 : .6], tdmg: Math.round(d * mul), mul, tier, hp: 60 + 70 * tier, v, w, m: 8, dmg: 16, brk: 1, knock: 1, thr: 1, bounce: .2 }));
 }
 {
   const geo = assemble([['b', 1.3, .62, .84, 0, .33, 0], ['b', 1.36, .3, .9, 0, .8, 0], ['b', 1.38, .08, .92, 0, .63, 0, K], ['b', .1, .96, .94, .48, .48, 0, YE], ['b', .1, .96, .94, -.48, .48, 0, YE], ['b', .22, .26, .06, 0, .64, .47, YE], ['b', .06, .1, .08, 0, .62, .48, K]]);
   geo.computeBoundingSphere(); GEO.chest = { geo, half: new THREE.Vector3(.68, .48, .46), trap: 1 };
-  add({ k: 'chest', g: 'chest', cls: 'free', name: 'Chest', col: 0x9b6233, mat: [2, .7, 0], hp: 420, v: 12, w: 1, m: 10, dmg: 22, brk: 1, knock: 1, thr: 1, bounce: .2 });
+  add({ k: 'chest', put: 1, g: 'chest', cls: 'free', name: 'Chest', col: 0x9b6233, mat: [2, .7, 0], hp: 420, v: 12, w: 1, m: 10, dmg: 22, brk: 1, knock: 1, thr: 1, bounce: .2 });
 }
+A.forEach(a => items(a, IM2)); B2.forEach(a => items(a, [...IM, ...IM2]));
+export const geoOf = t => t.b || t.g;                       // the shape a thing has once it is built
 export const CHEST = BYNAME.Chest;
 export const ITEMS = T.filter(t => t.k === 'item'), WALLS = T.filter(t => t.k === 'wall'), TRAPS = T.filter(t => t.k === 'trap');
 export const wallType = (form, mat) => BYNAME[`${mat} ${F[form].n}`];
@@ -228,13 +285,14 @@ export function describe(i) {
   else if (t.k === 'trap') s.push(t.tdmg ? `${t.tdmg} trap damage` : 'launches anyone', 'click to place');
   else if (t.k === 'chest') s.push('keeps your loot safe', 'click to place');
   else {
-    if (t.boom) s.push('explodes when thrown');
+    if (t.boom) s.push(t.suck ? 'sucks everyone in when thrown' : 'explodes when thrown');
     if (t.heal) s.push(`heals ${t.heal}`);
     if (t.rush) s.push(`${Math.round(t.rush)}s speed rush`);
-    if (t.wear) { const w = t.wear, p = v => Math.round(v * w.mul * 100); if (w.armor) s.push(`+${p(w.armor)}% armor`); if (w.speed) s.push(`+${p(w.speed)}% speed`); if (w.jet) s.push(`+${p(w.jet)}% jetpack`); if (w.jump) s.push(`+${p(w.jump)}% jump`); if (w.ram) s.push(`+${p(w.ram)}% ram`); if (w.regen) s.push('heals over time'); s.push('click to wear'); }
-    s.push(`${t.dmg} dmg`); if (!t.wear && !t.heal && !t.rush && !t.boom) s.push(styleOf(t).say);
-    if (t.brk > 1) s.push(`x${t.brk} vs walls`);
-    if (t.fx && t.fx !== 'bounce') s.push({ slow: 'freezes', poison: 'poisons', burn: 'burns', lift: 'lifts targets' }[t.fx]);
+    if (t.wear) { const w = t.wear, p = v => Math.round(v * w.mul * 100); if (w.armor) s.push(`+${p(w.armor)}% armor`); if (w.speed) s.push(`+${p(w.speed)}% speed`); if (w.jet) s.push(`+${p(w.jet)}% jetpack`); if (w.jump) s.push(`+${p(w.jump)}% jump`); if (w.ram) s.push(`+${p(w.ram)}% ram`); if (w.regen) s.push('heals over time'); if (w.soft) s.push('no fall damage'); if (w.glide) s.push('you glide'); if (w.cool) s.push(`abilities recharge ${p(w.cool)}% faster`); s.push(`${t.name.split(" ")[0]}: ${t.mt.ws}`, `ability: ${specOf(t).name}`, 'click to wear'); }
+    if (t.cls === 'block') s.push(`click to place (${fullHp(t)} HP)`);
+    s.push(`${t.dmg} dmg`); if (t.cat === 'weapon' || t.cat === 'junk' || t.cls === 'block') s.push(styleOf(t).say);
+    if (t.brk > 1) s.push(`x${Math.round(t.brk * 10) / 10} vs walls`);
+    if (!t.wear && !(t.mt.boom && t.boom)) s.push(t.mt.say); if (t.glide) s.push('you glide while holding it');
   }
   s.push(`worth ${t.v}`);
   return s.join(' · ');

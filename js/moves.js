@@ -9,12 +9,14 @@ export const STYLE = {
   bash: { n: 2, d: 1, cd: 1.15, reach: 3.2, c: .3, kn: 1.5, say: 'knockback' },
   jab: { n: 1, d: .8, cd: .65, reach: 2.8, c: .4, kn: .7, say: 'fast jabs' },
 };
-const style = { sword: 'slash', axe: 'slash', scythe: 'slash', star: 'slash', spear: 'stab', pyramid: 'stab', gem: 'stab', hammer: 'smash', mace: 'smash', pickaxe: 'smash', anvil: 'smash', tv: 'smash', cube: 'smash', cylinder: 'smash', hex: 'smash', bat: 'bash', pan: 'bash', guitar: 'bash', fish: 'bash', chair: 'bash' };
+const style = { sword: 'slash', axe: 'slash', scythe: 'slash', star: 'slash', spear: 'stab', pyramid: 'stab', gem: 'stab', hammer: 'smash', mace: 'smash', pickaxe: 'smash', anvil: 'smash', tv: 'smash', cube: 'smash', cylinder: 'smash', hex: 'smash', bat: 'bash', pan: 'bash', guitar: 'bash', fish: 'bash', chair: 'bash',
+  katana: 'slash', trident: 'stab', flail: 'smash', boomerang: 'slash', shovel: 'smash', umbrella: 'bash', keyboard: 'bash', disc: 'slash', stairs: 'smash', dome: 'smash', cross: 'slash', heart: 'bash', tire: 'bash', cactus: 'bash', gnome: 'smash', trophy: 'smash', melon: 'smash' };
 export const styleOf = t => STYLE[t ? style[t.g] || (t.k === 'item' ? 'jab' : 'smash') : 'jab'];
 
 // Special attacks: [name, kind, cooldown, damage x, options]
 // kinds: dash (charge forward), spin (all around you), cone (everything in front), wave (runs along the ground),
-//        beam (instant line), shot (flying copies of the item), throw (a much harder throw)
+//        beam (instant line), shot (flying copies of the item), throw (a much harder throw),
+//        self (helps you: leap: upward speed, guard: seconds nearly unhurt, hide: seconds invisible)
 // r: range, kn: push, up: lift, rag: seconds limp, wall: damage x against walls, fx: status effect, n: number of shots
 const S = {
   fists: ['Uppercut', 'cone', 3, 1.8, { r: 3.2, c: .3, kn: 6, up: 20, rag: 1 }],
@@ -61,7 +63,38 @@ const S = {
   tv: ['Static Shock', 'beam', 6, 1, { r: 20, kn: 6, rag: 1.5, zap: 1 }],
   anvil: ['Shockwave', 'spin', 7, .8, { r: 7.5, kn: 14, up: 18, rag: 1.2, wall: 1.5 }],
   duck: ['Mega Squeak', 'spin', 5, 1.8, { r: 8, kn: 22, up: 22 }],
+  dome: ['Bubble', 'self', 10, 0, { guard: 2.5 }],
+  cross: ['Crossfire', 'shot', 5, 1, { r: 24, v: 44, n: 4, fan: 6.283, kn: 12 }],
+  heart: ['Heartbreaker', 'spin', 7, 1, { r: 6, kn: -12, up: 5, heal: 15 }],
+  disc: ['Frisbee', 'shot', 3.5, 1.7, { r: 40, v: 60, kn: 14, back: 1 }],
+  stairs: ['Step Up', 'wave', 5, 1.4, { r: 14, kn: 4, up: 20 }],
+  katana: ['Quick Draw', 'dash', 3.8, 1.2, { r: 2.6, v: 58, kn: 5, up: 4 }],
+  trident: ['Sea Spikes', 'shot', 5, .6, { r: 32, v: 60, n: 3, fan: .25, kn: 8, fx: 'slow' }],
+  flail: ['Wrecking Ball', 'spin', 6, 1, { r: 6, kn: 24, up: 8, rag: 1, wall: 1.6 }],
+  boomerang: ['Round Trip', 'shot', 3.5, 1.2, { r: 44, v: 48, kn: 10, back: 1 }],
+  shovel: ['Landslide', 'wave', 5, 1.2, { r: 15, kn: 12, up: 14, rag: .8 }],
+  umbrella: ['Gale', 'cone', 5, .9, { r: 13, c: .6, kn: 40, up: 12 }],
+  blaster: ['Rapid Fire', 'shot', 2.4, .36, { r: 46, v: 90, n: 5, fan: .12, kn: 2, up: 2 }],
+  keyboard: ['Caps Lock', 'spin', 5, .9, { r: 6, kn: 8, up: 6, rag: 1.4 }],
+  propeller: ['Lift Off', 'self', 5, 0, { leap: 32 }],
+  wizard: ['Fireball', 'shot', 4.5, 3.6, { r: 42, v: 44, kn: 18, up: 8, rag: .8, fx: 'burn' }],
+  mask: ['Vanish', 'self', 14, 0, { hide: 5 }],
+  shell: ['Shell Up', 'self', 12, 0, { guard: 3.5 }],
+  cape: ['Swoop', 'dash', 4, 3, { r: 2.4, v: 56, kn: 16, up: 6 }],
+  boots: ['Moon Jump', 'self', 5, 0, { leap: 42 }],
+  freezer: ['Long Throw', 'throw', 3, 1, { r: 60 }],
+  void: ['Long Throw', 'throw', 4, 1, { r: 60 }],
+  molotov: ['Fast Pitch', 'throw', 2.5, 1, { r: 60 }],
+  pizza: ['Slice Storm', 'shot', 4.5, .9, { r: 24, v: 44, n: 6, fan: .6, kn: 4 }],
+  donut: ['Donut Roll', 'wave', 4.5, 3, { r: 18, kn: 12, up: 8 }],
+  coffee: ['Hot Spill', 'cone', 5, 1.6, { r: 8, c: .6, kn: 10, up: 5, fx: 'burn' }],
+  melon: ['Melon Cannon', 'shot', 4.5, 2, { r: 36, v: 56, kn: 22, up: 8, rag: 1 }],
+  tire: ['Burnout', 'dash', 5, 1.5, { r: 2.4, v: 48, kn: 24, up: 8, rag: 1 }],
+  cactus: ['Needle Burst', 'shot', 5, .7, { r: 14, v: 46, n: 10, fan: 6.283, kn: 4 }],
+  gnome: ['Gnome Rage', 'spin', 5, 1.3, { r: 5, kn: 14, up: 12, rag: .8 }],
+  trophy: ['Show Off', 'cone', 6, 1.2, { r: 10, c: .5, kn: 14, up: 8, rag: 1.2 }],
 };
 const SPEC = {};
 for (const g in S) { const [name, k, cd, m, o] = S[g]; SPEC[g] = { name, k, cd, m, up: 5, rag: 0, kn: 10, wall: 1, n: 1, ...o }; }
+export const waitOf = (a, t) => specOf(t).cd * (t?.cool || 1) * (1 - (a.mods.cool || 0));   // seconds until it is ready again
 export const specOf = t => !t ? SPEC.fists : t.k === 'item' ? SPEC[t.g] : null;

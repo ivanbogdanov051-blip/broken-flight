@@ -2,13 +2,16 @@
 import * as THREE from '../lib/three.js';
 import RAPIER from '../lib/rapier.js';
 import { G, CELL, HALF, LOT, GR, CHEST_SLOTS, clamp, rand, hyp, r2, newId, store } from './g.js';
-import { T, GEO, CHEST, lootType, rareType, fullHp } from './catalog.js';
+import { T, GEO, lootType, rareType, fullHp, geoOf } from './catalog.js';
+import { START, MOST } from './shop.js';
 import { genStructure, COUNT } from './structures.js';
 
 const W = G.world = {
   pieces: new Map(), keys: new Map(), verts: new Map(), hash: new Map(), frees: new Set(), byGeo: new Map(),
-  items: new Map(), itemsByGeo: new Map(), awake: new Set(), ref: new Map(), structs: [], tomb: new Map(), falling: [], dirty: new Set(), viewQ: [], later: [], viewDirty: true,
+  items: new Map(), itemsByGeo: new Map(), awake: new Set(), ref: new Map(), structs: [], tomb: new Map(), falling: [], dirty: new Set(), viewQ: [], later: [], viewDirty: true, bank: new Map(),
 };
+const gOf = p => geoOf(T[p.t]);
+W.redraw = p => W.dirty.add(gOf(p));
 const ITEM_TARGET = 760, REGEN = 240e3, MAX_PLACED = 4000, MAX_OWNED = 400;
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v3 = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), sc = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const QR = [0, 1, 2, 3].map(r => new THREE.Quaternion().setFromAxisAngle(UP, r * Math.PI / 2));
@@ -29,7 +32,7 @@ W.init = async () => {
 };
 
 // ---------- pieces ----------
-export const keyOf = (t, x, y, z, r) => t.cls === 'free' ? null : `${t.cls[0]}${t.cls === 'edge' ? r & 1 : ''}|${Math.round(x)}|${Math.round(y)}|${Math.round(z)}`;
+export const keyOf = (t, x, y, z, r) => t.cls === 'free' || t.cls === 'block' ? null : `${t.cls[0]}${t.cls === 'edge' ? r & 1 : ''}|${Math.round(x)}|${Math.round(y)}|${Math.round(z)}`;
 export function vertsOf(t, x, y, z, r) {
   const o = [], a = (dx, dy, dz) => o.push(`${Math.round((x + dx) / 4)},${Math.round((y + dy) / 4)},${Math.round((z + dz) / 4)}`);
   if (t.cls === 'edge') { const X = r & 1 ? 0 : 2, Z = r & 1 ? 2 : 0; for (const h of t.g === 'half' || t.g === 'battlement' ? [0] : [0, 4]) { a(X, h, Z); a(-X, h, -Z); } }
@@ -60,6 +63,9 @@ function collide(p) {
   if (f) {
     if (f.hull) mk(RAPIER.ColliderDesc.convexHull(new Float32Array(f.hull.flat())).setTranslation(p.x, p.y, p.z).setRotation(rot)); else f.boxes.forEach(box);
     if (f.door && !p.op) box(f.door);
+  } else if (t.b) {
+    const b = GEO[t.b], h = b.half, D = RAPIER.ColliderDesc, v = () => new Float32Array(b.geo.attributes.position.array);
+    if (b.solid === 'box') box([h.x * 2, h.y * 2, h.z * 2, 0, h.y, 0]); else if (b.solid === 'ball') mk(D.ball(h.y).setTranslation(p.x, p.y + h.y, p.z)); else mk((b.solid === 'mesh' ? D.trimesh(v(), Uint32Array.from({ length: b.geo.attributes.position.count }, (_, i) => i)) : D.convexHull(v())).setTranslation(p.x, p.y, p.z).setRotation(rot));
   } else if (t.k === 'chest') box([1.36, .96, .9, 0, .48, 0]);
   else if (['tesla', 'laser', 'turret', 'glove', 'flamer'].includes(t.g)) box([.5, GEO[t.g].half.y * 2, .5, 0, GEO[t.g].half.y, 0]);
 }
@@ -70,32 +76,33 @@ W.add = p => {
   p.key = k; if (p.hp === undefined) p.hp = fullHp(t, p.nat); W.pieces.set(p.id, p); if (k) W.keys.set(k, p);
   for (const v of p.vs = vertsOf(t, p.x, p.y, p.z, p.r)) { let s = W.verts.get(v); if (!s) W.verts.set(v, s = new Set()); s.add(p); }
   const h = hk(p.x, p.z); let s = W.hash.get(h); if (!s) W.hash.set(h, s = new Set()); s.add(p);
-  if (t.cls === 'free') W.frees.add(p);
-  let g = W.byGeo.get(t.g); if (!g) W.byGeo.set(t.g, g = new Set()); g.add(p);
-  collide(p); W.dirty.add(t.g); return true;
+  if (!k) W.frees.add(p);
+  let g = W.byGeo.get(gOf(p)); if (!g) W.byGeo.set(gOf(p), g = new Set()); g.add(p);
+  collide(p); W.redraw(p); return true;
 };
 W.remove = p => {
-  const t = T[p.t]; if (!W.pieces.delete(p.id)) return false;
+  if (!W.pieces.delete(p.id)) return false;
   if (p.key) W.keys.delete(p.key); for (const v of p.vs) { const s = W.verts.get(v); s?.delete(p); if (s && !s.size) W.verts.delete(v); }
-  W.hash.get(hk(p.x, p.z))?.delete(p); W.frees.delete(p); W.byGeo.get(t.g).delete(p); uncollide(p); W.dirty.add(t.g);
+  W.hash.get(hk(p.x, p.z))?.delete(p); W.frees.delete(p); W.byGeo.get(gOf(p)).delete(p); uncollide(p); W.redraw(p);
   if (p.nat) { const st = W.structs[p.s]; st.missing.add(p.id); st.t = Date.now(); }
   W.wake(p.x, p.y, p.z, 4.5); return true;
 };
 W.wake = (x, y, z, r) => { for (const it of W.items.values()) { if (Math.abs(it.x - x) < r && Math.abs(it.z - z) < r && it.y > y - 1 && it.on) it.b.wakeUp(); } };
-W.moveFree = (p, y) => { uncollide(p); p.y = y; p.mvd = 1; collide(p); W.dirty.add(T[p.t].g); };
-W.setDoor = (p, op) => { uncollide(p); p.op = op; collide(p); W.dirty.add(T[p.t].g); G.sfx?.('door', p); };
-W.centre = p => { const t = T[p.t]; return { x: p.x, y: p.y + centreY(t), z: p.z }; };
+W.moveFree = (p, y) => { uncollide(p); p.y = y; p.mvd = 1; collide(p); W.redraw(p); };
+W.setDoor = (p, op) => { uncollide(p); p.op = op; collide(p); W.redraw(p); G.sfx?.('door', p); };
+W.centre = p => { const t = T[p.t]; return { x: p.x, y: p.y + (t.b ? GEO[t.b].half.y : centreY(t)), z: p.z }; };
+const sides = (t, r) => { const h = GEO[geoOf(t)].half; return r & 1 ? [h.z, h.x, h.y * 2] : [h.x, h.z, h.y * 2]; };   // half width, half depth, height of something standing freely
 
 // ---------- damage. Anyone may call hurt(); the authority decides what drops and what collapses ----------
 W.hurt = (p, amt, dir, by) => {
   if (!W.pieces.has(p.id) || !(amt > 0)) return false;
   const dead = p.hp - amt <= 0;
-  if (G.auth) W.hostHurt(p, amt, dir, by); else { G.net.toHost({ k: 'pdmg', id: p.id, d: Math.round(amt), v: dir, dead }); if (dead) { G.guard.owe(p); W.shatter(p, dir); } else { p.hp -= amt; W.dirty.add(T[p.t].g); } }
+  if (G.auth) W.hostHurt(p, amt, dir, by); else { G.net.toHost({ k: 'pdmg', id: p.id, d: Math.round(amt), v: dir, dead }); if (dead) { G.guard.owe(p); W.shatter(p, dir); } else { p.hp -= amt; W.redraw(p); } }
   return dead;
 };
 W.hostHurt = (p, amt, dir, by) => {
   p.hp -= amt; if (p.nat) W.structs[p.s].t = Date.now(); else p.m = Date.now();
-  if (p.hp > 0) { W.dirty.add(T[p.t].g); G.net.cast({ k: 'php', id: p.id, hp: Math.round(p.hp) }); return; }
+  if (p.hp > 0) { W.redraw(p); G.net.cast({ k: 'php', id: p.id, hp: Math.round(p.hp) }); return; }
   if (p.o && by && by !== p.o) G.net.notify(p.o, T[p.t].k === 'chest' ? `${G.nameOf(by)} smashed your chest!` : `${G.nameOf(by)} broke into your base!`, 'alarm');
   let th; if (p.o && p.c?.length && by && by !== p.o) for (const a of G.actors.values()) if (a.pid === by) { th = a.id; G.combat.stole(a); }
   W.hostBreak(p, dir, th);
@@ -104,7 +111,8 @@ W.hostBreak = (p, dir, th) => {                             // th: who robbed a 
   const t = T[p.t], c = W.centre(p); W.shatter(p, dir); G.net.cast({ k: 'brk', id: p.id, v: dir, th }); if (!p.nat) W.tomb.set(p.id, Date.now());
   const drops = []; if (p.c) for (const i of p.c) drops.push(i); if (t.k === 'chest' ? !p.nat : Math.random() < (p.nat ? .42 : .7)) drops.push(p.t);
   if (drops.length) W.spawnMany(drops.map(i => ({ t: i, x: c.x + rand(-.6, .6), y: c.y + rand(.2, .8), z: c.z + rand(-.6, .6), vx: rand(-3, 3) + (dir ? dir[0] * 4 : 0), vy: rand(2, 6), vz: rand(-3, 3) + (dir ? dir[2] * 4 : 0) })));
-  if (t.k === 'wall') { W.support(p); W.settle(p); }
+  if (t.k === 'wall') { W.support(p); W.settle(p); } else if (t.b) W.settle(p);
+  if (t.b && t.boom) W.later.push({ t: G.time + .12, f: () => { if (G.auth) G.net.rule({ k: 'boom', x: r2(c.x), y: r2(c.y), z: r2(c.z), by: 0, src: 0, r: 4.5, d: 45, how: `an exploding ${t.name}` }); } });
 };
 W.shatter = (p, dir) => { if (W.remove(p)) G.fx?.shatter(p, dir); };
 
@@ -135,7 +143,7 @@ W.drop = (p, lx, lz) => {                                  // a wall becomes a t
   W.falling.push({ t: p.t, b, born: G.time, v: 0, life: rand(2.2, 4.5), pos: { x: p.x, y: p.y + c, z: p.z }, hit: new Set() });
 };
 W.settle = p => {                                          // chests and traps fall when their floor is gone
-  for (const f of [...W.frees]) {
+  for (const f of [...W.frees].sort((a, b) => a.y - b.y)) {   // from the bottom up, so stacks come down together
     if (f.y < .3 || Math.abs(f.x - p.x) > 4.5 || Math.abs(f.z - p.z) > 4.5) continue;
     const y = r2(W.roofY(f.x, f.z, f.y + .3));
     if (f.y - y > .3) { W.moveFree(f, y); G.net.cast({ k: 'mv', id: f.id, y }); }
@@ -143,7 +151,7 @@ W.settle = p => {                                          // chests and traps f
 };
 W.ray = (o, d, max, pred) => { const h = W.w.castRayAndGetNormal(new RAPIER.Ray(o, d), max, true, undefined, GR.qStatic, undefined, undefined, pred); return h && { d: h.timeOfImpact, n: h.normal, p: W.ref.get(h.collider.handle) || null, x: o.x + d.x * h.timeOfImpact, y: o.y + d.y * h.timeOfImpact, z: o.z + d.z * h.timeOfImpact }; };
 W.roofY = (x, z, max = 1e3) => {                            // highest floor or slope under a point; works anywhere, loaded or not
-  let y = 0; W.near(x, z, 2.2, p => { const c = T[p.t].cls, dx = x - p.x, dz = z - p.z; if ((c !== 'flat' && c !== 'vol') || Math.abs(dx) > 2 || Math.abs(dz) > 2) return; const u = [dx, -dz, -dx, dz][p.r & 3], h = c === 'flat' ? p.y + .15 : p.y + 2 + u; if (h > y && h <= max) y = h; }); return y;
+  let y = 0; W.near(x, z, 3, p => { const c = T[p.t].cls, dx = x - p.x, dz = z - p.z; if (c === 'block') { const [a, b, h] = sides(T[p.t], p.r); if (Math.abs(dx) < a && Math.abs(dz) < b && p.y + h > y && p.y + h <= max) y = p.y + h; return; } if ((c !== 'flat' && c !== 'vol') || Math.abs(dx) > 2 || Math.abs(dz) > 2) return; const u = [dx, -dz, -dx, dz][p.r & 3], h = c === 'flat' ? p.y + .15 : p.y + 2 + u; if (h > y && h <= max) y = h; }); return y;
 };
 
 // ---------- loose items ----------
@@ -195,30 +203,39 @@ W.hostTick = dt => {
     if (busy) continue; const m = { k: 'regen', s: st.s }; G.net.cast(m); W.regen(st.s); break;
   }
 };
-W.regen = s => { const st = W.structs[s]; if (!st) return; for (const p of st.pieces) if (!W.pieces.has(p.id)) { p.hp = undefined; p.op = 0; if (p.full) p.c = p.full.slice(); if (p.home === undefined) p.home = p.y; W.add(p); } else if (p.hp !== fullHp(T[p.t], true)) { p.hp = fullHp(T[p.t], true); W.dirty.add(T[p.t].g); } st.missing.clear(); };
+W.regen = s => { const st = W.structs[s]; if (!st) return; for (const p of st.pieces) if (!W.pieces.has(p.id)) { p.hp = undefined; p.op = 0; if (p.full) p.c = p.full.slice(); if (p.home === undefined) p.home = p.y; W.add(p); } else if (p.hp !== fullHp(T[p.t], true)) { p.hp = fullHp(T[p.t], true); W.redraw(p); } st.missing.clear(); };
 
 // ---------- placing ----------
 W.canPlace = (t, x, y, z, r, extra) => {                    // extra: Set of verts already planned in this batch
   if (Math.abs(x) > HALF - 2 || Math.abs(z) > HALF - 2 || y < 0 || y > 100) return false; const k = keyOf(t, x, y, z, r);
-  if (t.cls === 'free') { let ok = true; W.near(x, z, 2, p => { if (T[p.t].cls === 'free' && Math.abs(p.y - y) < 1 && Math.abs(p.x - x) < (t.k === 'chest' || T[p.t].k === 'chest' ? 1.2 : 1.6) && Math.abs(p.z - z) < (t.k === 'chest' || T[p.t].k === 'chest' ? 1.2 : 1.6)) ok = false; }); return ok; }
+  if (t.cls === 'free') { let ok = true; W.near(x, z, 3, p => { if (T[p.t].b) { const [c, d, e] = sides(T[p.t], p.r); if (Math.abs(p.x - x) < c + .3 && Math.abs(p.z - z) < d + .3 && y < p.y + e - .12 && p.y < y + .5) ok = false; } else if (!p.key && Math.abs(p.y - y) < 1 && Math.abs(p.x - x) < (t.k === 'chest' || T[p.t].k === 'chest' ? 1.2 : 1.6) && Math.abs(p.z - z) < (t.k === 'chest' || T[p.t].k === 'chest' ? 1.2 : 1.6)) ok = false; }); return ok; }
+  if (t.cls === 'block') {                                // not inside another free-standing thing, and not on top of somebody
+    const [a, b, h] = sides(t, r); let ok = true; W.near(x, z, 4, p => { const u = T[p.t]; if (p.key) return; const [c, d, e] = sides(u, p.r); if (Math.abs(p.x - x) < a + c - .12 && Math.abs(p.z - z) < b + d - .12 && y < p.y + e - .12 && p.y < y + h - .12) ok = false; });
+    if (ok) for (const o of G.actors.values()) if (!o.dead && !o.idle && Math.abs(o.pos.x - x) < a + .3 && Math.abs(o.pos.z - z) < b + .3 && o.pos.y + .8 > y && o.pos.y - .8 < y + h) return false; return ok;
+  }
   if (W.keys.has(k)) return false; if (y < 1) return true;
   return vertsOf(t, x, y, z, r).some(v => W.verts.has(v) || extra?.has(v));
 };
 W.hostPlace = (a, owner, name, who) => {                         // returns the piece, or null if refused
-  const t = T[a.t]; if (!t || t.k === 'item' || ![a.x, a.y, a.z, a.r].every(num)) return null; a.r &= 3;
-  if (t.cls !== 'free') { a.y = Math.round(a.y / 4) * 4; a.x = Math.round(a.x / 2) * 2; a.z = Math.round(a.z / 2) * 2; }
+  const t = T[a.t]; if (!t?.put || ![a.x, a.y, a.z, a.r].every(num)) return null; a.r &= 3;
+  if (t.cls !== 'free' && t.cls !== 'block') { a.y = Math.round(a.y / 4) * 4; a.x = Math.round(a.x / 2) * 2; a.z = Math.round(a.z / 2) * 2; }
   if (!W.canPlace(t, a.x, a.y, a.z, a.r)) return null; let n = 0; for (const p of W.pieces.values()) if (p.o === owner) n++; if (n >= MAX_OWNED) return null;
   const p = { id: typeof a.id === 'string' && a.id.length < 24 && !W.pieces.has(a.id) ? a.id : newId(), t: a.t, x: r2(a.x), y: r2(a.y), z: r2(a.z), r: a.r, o: owner, on: name, m: Date.now() }; if (t.k === 'chest') p.c = [];
   p.hp = fullHp(t); G.net.rule({ k: 'add', p: packP(p), a: who?.id }); return W.pieces.get(p.id) || null;
 };
 export const packP = p => [p.id, p.t, p.x, p.y, p.z, p.r, Math.round(p.hp), p.o, p.on, p.m, p.op ? 1 : 0, p.c || 0];
 const str = (s, n) => typeof s === 'string' ? s.slice(0, n) : '';
-W.unpackP = a => { if (!Array.isArray(a)) return null; const t = T[a[1]]; if (!t || t.k === 'item' || typeof a[0] !== 'string' || a[0].length > 24 || !a.slice(2, 7).every(num) || Math.abs(a[2]) > HALF || Math.abs(a[4]) > HALF || a[3] < 0 || a[3] > 110) return null; const p = { id: a[0], t: a[1], x: a[2], y: a[3], z: a[4], r: a[5] & 3, hp: clamp(a[6], 1, fullHp(t)), o: str(a[7], 24), on: str(a[8], 16), m: Math.min(+a[9] || 0, Date.now() + 6e4), op: a[10] ? 1 : 0 }; if (t.k === 'chest') p.c = cleanC(a[11]); return p; };
+W.unpackP = a => { if (!Array.isArray(a)) return null; const t = T[a[1]]; if (!t?.put || typeof a[0] !== 'string' || a[0].length > 24 || !a.slice(2, 7).every(num) || Math.abs(a[2]) > HALF || Math.abs(a[4]) > HALF || a[3] < 0 || a[3] > 110) return null; const p = { id: a[0], t: a[1], x: a[2], y: a[3], z: a[4], r: a[5] & 3, hp: clamp(a[6], 1, fullHp(t)), o: str(a[7], 24), on: str(a[8], 16), m: Math.min(+a[9] || 0, Date.now() + 6e4), op: a[10] ? 1 : 0 }; if (t.k === 'chest') p.c = cleanC(a[11]); return p; };
 export const cleanC = c => Array.isArray(c) ? c.filter(i => T[i]).slice(0, CHEST_SLOTS) : [];
+
+// ---------- coins ----------
+W.coins = pid => W.bank.get(pid)?.[0] ?? START;
+W.setCoins = (pid, c, m = Date.now()) => { W.bank.delete(pid); W.bank.set(pid, [clamp(Math.round(c), 0, MOST), m]); if (pid === G.net.pid) G.ui?.coins?.(); };
+const bankOf = l => (Array.isArray(l) ? l : []).slice(-600).filter(e => Array.isArray(e) && typeof e[0] === 'string' && e[0].length < 25 && num(e[1]) && num(e[2]) && e[1] >= 0 && e[1] <= MOST);
 
 // ---------- persistence and sync ----------
 W.snapshot = withItems => {
-  const s = { v: 2, at: Date.now(), br: [], pl: [], tomb: [], nc: [], mv: [] };
+  const s = { v: 2, at: Date.now(), br: [], pl: [], tomb: [], nc: [], mv: [], bk: [...W.bank].slice(-600).map(([p, e]) => [p, ...e]) };
   for (const st of W.structs) if (st.missing.size) s.br.push([st.s, st.t, [...st.missing].map(i => i % 1000)]);
   for (const p of W.pieces.values()) { if (!p.nat) s.pl.push(packP(p)); else { if (p.c && p.touched) s.nc.push([p.id, p.c]); if (p.mvd) s.mv.push([p.id, p.y]); } }
   if (!withItems) for (const [id, a] of mine) if (!W.pieces.has(id) && !W.tomb.has(id)) s.pl.push(a); const t = [...W.tomb]; s.tomb = t.slice(-3000); if (withItems) s.items = [...W.items.values()].map(it => { const r = it.b.rotation(); return packItem({ id: it.id, t: it.t, x: it.x, y: it.y, z: it.z, q: [r2(r.x), r2(r.y), r2(r.z), r2(r.w)] }); });
@@ -228,13 +245,14 @@ W.restore = s => {                                          // replace my world 
   if (!s || s.v !== 2) return; for (const p of [...W.pieces.values()]) if (!p.nat) W.remove(p); for (const st of W.structs) if (st.missing.size) W.regen(st.s);
   for (const [i, t, ids] of s.br || []) { const st = W.structs[i]; if (!st) continue; for (const k of ids) { const p = W.pieces.get(i * 1000 + k); if (p) W.remove(p); } st.t = t; }
   for (const [id, y] of s.mv || []) { const p = W.pieces.get(id); if (p?.nat && num(y)) W.moveFree(p, y); } for (const [id, c] of s.nc || []) { const p = W.pieces.get(id); if (p?.c) { p.c = cleanC(c); p.touched = 1; } }
-  for (const a of s.pl || []) { const p = W.unpackP(a); if (p) W.add(p); } W.tomb = new Map(s.tomb || []);
+  for (const a of s.pl || []) { const p = W.unpackP(a); if (p) W.add(p); } W.tomb = new Map(s.tomb || []); W.bank = new Map(bankOf(s.bk).map(([p, c, m]) => [p, [c, m]])); G.ui?.coins?.();
   if (s.items) { for (const id of [...W.items.keys()]) W.unspawn(id); W.unpackItems(s.items, true); }
 };
 // A newcomer brings the world they remember, so nobody's base is lost. It is only a claim, though: they may speak freely
 // about their own base, but about others' bases only within what they could also have done by playing.
 W.merge = (s, from) => {
   if (!s || s.v !== 2 || !Array.isArray(s.pl)) return 0; let n = 0, razed = 0, total = 0; const rule = G.net.rule, owned = new Map(), now = Date.now(); for (const p of W.pieces.values()) if (!p.nat) { total++; owned.set(p.o, (owned.get(p.o) || 0) + 1); }
+  for (const [p, c, m] of bankOf(s.bk)) if (p === from && m < now + 6e4 && !(W.bank.get(p)?.[1] >= m)) rule({ k: 'bank', p, c, m });   // their own coins, unless we know better
   for (const e of (Array.isArray(s.tomb) ? s.tomb : []).slice(-3000)) {
     if (!Array.isArray(e) || typeof e[0] !== 'string' || e[0].length > 24 || !num(e[1]) || e[1] > now + 6e4) continue; const p = W.pieces.get(e[0]);
     if (!p) { if (!W.tomb.has(e[0])) W.tomb.set(e[0], e[1]); } else if (p.m < e[1] && (p.o === from || ++razed <= 40)) rule({ k: 'rem', id: p.id });
@@ -257,7 +275,7 @@ W.load = () => {
 };
 W.forget = id => { if (typeof id === 'string') W.tomb.set(id, Date.now()); };
 W.fix = m => {                                              // I broke something too early: the referee says it still stands
-  let p = W.pieces.get(m.id); if (!p) { if (m.p) p = W.unpackP(m.p); else { const st = W.structs[Math.floor(m.id / 1000)]; p = st?.pieces.find(q => q.id === m.id); st?.missing.delete(m.id); } if (!p) return; p.hp = m.hp; W.add(p); } p.hp = m.hp; W.dirty.add(T[p.t].g);
+  let p = W.pieces.get(m.id); if (!p) { if (m.p) p = W.unpackP(m.p); else { const st = W.structs[Math.floor(m.id / 1000)]; p = st?.pieces.find(q => q.id === m.id); st?.missing.delete(m.id); } if (!p) return; p.hp = m.hp; W.add(p); } p.hp = m.hp; W.redraw(p);
 };
 W.value = p => { let v = 0; for (const i of p.c || []) v += T[i].v; return v; };
 W.chestsOf = pid => [...W.frees].filter(p => p.o === pid && T[p.t].k === 'chest').sort((a, b) => W.value(b) - W.value(a));

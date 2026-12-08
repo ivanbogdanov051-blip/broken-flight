@@ -1,7 +1,7 @@
 // Effects. Particles are stateless: the GPU computes every position from birth data, so thousands cost almost nothing.
 import * as THREE from '../lib/three.js';
 import { G, rand, clamp, hyp } from './g.js';
-import { T, GEO } from './catalog.js';
+import { T, GEO, geoOf } from './catalog.js';
 import { centreY } from './world.js';
 
 const FX = G.fx = {};
@@ -56,7 +56,7 @@ FX.scorch = (x, z, r) => { m4.compose(p3.set(x, .015 + decI * .0004, z), q.setFr
 FX.chunk = (x, y, z, vx, vy, vz, s, col, life = 4, sy = s, sz = s) => { const d = deb[di]; Object.assign(d, { x, y, z, vx, vy, vz, sx: s, sy, sz, l: life * rand(.7, 1.3), rx: rand(6), ry: rand(6), wx: rand(-12, 12), wy: rand(-12, 12), still: false }); dm.setColorAt(di, C.set(col).multiplyScalar(rand(.75, 1.1))); dm.instanceColor.needsUpdate = true; di = (di + 1) % DEB; };
 
 FX.shatter = (p, dir, light) => {
-  const t = T[p.t], c = { x: p.x, y: p.y + centreY(t), z: p.z }; if (far(c, 230)) return; const h = GEO[t.g].half, o = p.r & 1, hx = o ? h.z : h.x, hz = o ? h.x : h.z, n = qn(light ? 7 : t.k === 'wall' ? 24 : 10), glass = !!t.tr, d = dir || [0, 0, 0], col = t.col;
+  const t = T[p.t], h = GEO[geoOf(t)].half, c = { x: p.x, y: p.y + (t.b ? h.y : centreY(t)), z: p.z }; if (far(c, 230)) return; const o = p.r & 1, hx = o ? h.z : h.x, hz = o ? h.x : h.z, n = qn(light ? 7 : t.k === 'wall' ? 24 : 10), glass = !!t.tr, d = dir || [0, 0, 0], col = t.col;
   for (let i = 0; i < n; i++) { const s = rand(.12, glass ? .4 : .55); FX.chunk(c.x + rand(-hx, hx), c.y + rand(-h.y, h.y), c.z + rand(-hz, hz), d[0] * rand(4, 16) + rand(-3, 3), d[1] * 6 + rand(0, 6), d[2] * rand(4, 16) + rand(-3, 3), s, col, 4, glass ? .04 : s * rand(.4, 1), s * rand(.5, 1.2)); }
   for (let i = 0; i < (light ? 2 : 5); i++) FX.dust(c.x + rand(-hx, hx), c.y + rand(-h.y, h.y) * .8, c.z + rand(-hz, hz), 2, 1.7, glass ? 0xe8f6fa : new THREE.Color(col).lerp(C.set(0xbab5ad), .65).getHex(), 2.5, 1);
   if (t.mat[2] > .3 || t.mat[2] < 0) FX.sparks(c.x, c.y, c.z, 20, t.mat[2] < 0 ? col : 0xffc46b); if (glass) for (let i = qn(24); i--;) glow.add(c.x + rand(-hx, hx), c.y + rand(-h.y, h.y), c.z + rand(-hz, hz), d[0] * 9 + rand(-4, 4), rand(0, 5), d[2] * 9 + rand(-4, 4), 0xd6f4ff, .8, rand(.4, 1.1), .09, .04, 15, .4, 9, 1, 1);
@@ -64,7 +64,7 @@ FX.shatter = (p, dir, light) => {
 };
 FX.collapse = (x, y, z, n) => { const k = Math.min(n, 60); for (let i = 0; i < k * .7; i++) { const a = rand(6.28), r = rand(2, 9); W2(() => FX.dust(x + Math.cos(a) * r, .4, z + Math.sin(a) * r, 2, 4.2, 0xaaa59c, 7, 1.2, 3.4), rand(.3, 2.4)); } G.sfx('rumble', { x, y, z }, 1); W2(() => { G.shake({ x, y: 0, z }, 1.4); G.sfx('boom', { x, y: 0, z }, .7); FX.ring(x, .3, z, 18, 0x998f80, .9); }, 1); };
 const W2 = (f, d) => G.world.later.push({ t: G.time + d, f });
-FX.built = p => { const t = T[p.t], c = { x: p.x, y: p.y, z: p.z }; if (far(c, 120)) return; const h = GEO[t.g].half, o = p.r & 1; for (let i = 0; i < 8; i++) FX.dust(p.x + rand(-1, 1) * (o ? h.z : h.x), p.y + .1, p.z + rand(-1, 1) * (o ? h.x : h.z), 1, .8, 0xc9c4ba, 1.4, .5, .9); G.sfx('build', c); };
+FX.built = p => { const t = T[p.t], c = { x: p.x, y: p.y, z: p.z }; if (far(c, 120)) return; const h = GEO[geoOf(t)].half, o = p.r & 1; for (let i = 0; i < 8; i++) FX.dust(p.x + rand(-1, 1) * (o ? h.z : h.x), p.y + .1, p.z + rand(-1, 1) * (o ? h.x : h.z), 1, .8, 0xc9c4ba, 1.4, .5, .9); G.sfx('build', c); };
 FX.boom = (x, y, z, r, col = 0xff7a22) => {
   const p = { x, y, z }; if (far(p, 300)) return; const k = r / 6;
   for (let i = qn(34 * k); i--;) { const a = rand(6.28), b = rand(-.3, 1.5), s = rand(3, 15) * k; FX.fire(x, y + .3, z, Math.cos(a) * s * Math.cos(b), Math.sin(b) * s, Math.sin(a) * s * Math.cos(b), rand(1.4, 3.4) * k, Math.random() < .4 ? 0xffd27a : col, rand(.3, .8), 2); }

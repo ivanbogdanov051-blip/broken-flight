@@ -34,6 +34,7 @@ label { font-weight: 600; font-size: 13px; color: var(--dim); }
 #preview s + s { left: 39px; }
 #go { width: 100%; padding: 15px; font: 900 24px/1 var(--disp); text-transform: uppercase; background: var(--jet); color: #1b1206; }
 #go:hover:enabled { background: #ff9440; }
+[data-full] { width: 100%; margin-top: 8px; } #menu [data-full] { margin: 10px 0 8px; }
 #load { margin-top: 10px; color: var(--dim); }
 .status { margin-top: 10px; }
 #netTitle, #net { font-weight: 600; font-size: 13px; }
@@ -92,6 +93,8 @@ label { font-weight: 600; font-size: 13px; color: var(--dim); }
 .speed { width: 84px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; } .speed b { font-size: 18px; }
 #spec { --k: 0; width: 138px; height: 20px; padding: 0 6px; border-radius: 3px; overflow: hidden; white-space: nowrap; font: 700 12.5px/20px "Segoe UI", sans-serif; background: linear-gradient(90deg, rgba(47, 125, 224, .85) calc(100% - var(--k) * 100%), rgba(18, 20, 23, .75) 0); }
 #spec kbd, #home kbd { padding: 2px 5px; box-shadow: none; font-size: 11px; text-shadow: none; } #spec.wait { color: var(--dim); }
+#gears { display: flex; justify-content: center; gap: 5px; } .gear { --k: 0; height: 22px; padding: 0 8px; border-radius: 3px; white-space: nowrap; font: 700 12.5px/22px "Segoe UI", sans-serif; background: linear-gradient(90deg, rgba(134, 84, 214, .9) calc(100% - var(--k) * 100%), rgba(18, 20, 23, .75) 0); } .gear.wait { color: var(--dim); } .gear kbd, #money kbd { padding: 2px 5px; margin-right: 5px; box-shadow: none; font-size: 11px; text-shadow: none; }
+#money { margin-top: 5px; font-weight: 700; color: #ffd24a; }
 #home { margin-top: 5px; font-weight: 600; font-size: 13px; }
 #bar { display: grid; grid-template-columns: repeat(10, clamp(34px, 5vw, 50px)); gap: 4px; }
 .slot { position: relative; aspect-ratio: 1; padding: 0; background: rgba(24, 27, 31, .78); border-radius: 3px; box-shadow: inset 0 -3px 0 var(--r, transparent); overflow: hidden; min-width: 0; }
@@ -100,8 +103,9 @@ label { font-weight: 600; font-size: 13px; color: var(--dim); }
 .slot kbd { position: absolute; left: 3px; top: 3px; padding: 0; background: none; color: var(--dim); box-shadow: none; font-size: 10px; }
 .slot.sel { outline: 3px solid #fff; outline-offset: -1px; background: rgba(90, 98, 108, .85); }
 .slot.worn::after { content: "worn"; position: absolute; right: 2px; bottom: 4px; font-size: 10px; font-weight: 700; background: var(--ink); color: #1d2023; padding: 0 3px; line-height: 13px; text-shadow: none; }
-[data-ui=inv] #dock, [data-ui=chest] #dock { pointer-events: auto; z-index: 6; }
-[data-ui=inv] #bar, [data-ui=chest] #bar { background: var(--slab); outline: 8px solid var(--slab); }
+[data-ui=inv] #dock, [data-ui=chest] #dock, [data-ui=shop] #dock { pointer-events: auto; z-index: 6; }
+[data-ui=shop] #hint, [data-ui=shop] #sel, [data-ui=shop] #gears { visibility: hidden; }
+[data-ui=inv] #bar, [data-ui=chest] #bar, [data-ui=shop] #bar { background: var(--slab); outline: 8px solid var(--slab); }
 #invHelp { margin-top: 14px; text-align: center; font-size: 13px; } #invHelp button { padding: 4px 10px; margin-left: 8px; }
 
 .panel { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); background: #23262b; border-radius: 5px; padding: 20px 22px; box-shadow: 0 18px 60px rgba(0, 0, 0, .55); max-width: calc(100vw - 24px); max-height: 92vh; overflow: auto; z-index: 5; }
@@ -110,6 +114,9 @@ label { font-weight: 600; font-size: 13px; color: var(--dim); }
 #chest header { display: flex; align-items: baseline; gap: 14px; margin-bottom: 14px; } #chest header button { margin-left: auto; } #chestInfo { color: var(--dim); }
 #chestGrid { display: grid; grid-template-columns: repeat(10, clamp(30px, 5vw, 50px)); gap: 4px; } #chestGrid .slot { background: #33383f; }
 #chest footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; } #chest footer span { color: var(--dim); font-size: 13px; }
+#shop { top: 36%; width: 620px; } #shop header { display: flex; align-items: baseline; gap: 14px; margin-bottom: 14px; } #shop header button { margin-left: auto; } #shopCoins, #shopTime { white-space: nowrap; } #shopCoins { color: #ffd24a; font-size: 17px; } #shopTime { color: var(--dim); }
+#shopGrid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; } #shopGrid .slot { background: #33383f; aspect-ratio: 1 / 1.16; } #shopGrid .slot i { bottom: 20px; } #shopGrid em { position: absolute; left: 0; right: 0; bottom: 4px; font: 700 12.5px/16px "Segoe UI", sans-serif; color: #ffd24a; } #shopGrid .poor em { color: #ff8b7d; } #shopGrid .sel { outline-offset: -3px; }
+#shopPick { display: flex; gap: 14px; align-items: center; min-height: 64px; margin-top: 12px; } #shopPick div { flex: 1; min-width: 0; } #shopPick b, #shopPick span { display: block; } #shopPick span { font-size: 13px; color: var(--dim); } #shopGo { background: var(--jet); color: #1b1206; white-space: nowrap; padding: 12px 18px; } #shop footer { margin-top: 8px; }
 #emos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 14px; } .emo { padding: 13px 14px; text-align: left; } .emo kbd { margin-right: 8px; }
 #menu { width: 430px; } #menu > p { color: var(--dim); margin: 4px 0 14px; } #menu label { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; font-size: 15px; color: var(--ink); }
 #menu input[type=range] { width: 190px; accent-color: var(--jet); } #menu input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--jet); } #menu select { background: #3b4047; border: 0; border-radius: 3px; padding: 6px 10px; }
@@ -139,6 +146,7 @@ html, body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; -webkit-
 #acts [data-act=grab] { width: 60px; height: 60px; right: 70px; bottom: 140px; }
 #acts [data-act=slam] { width: 46px; height: 46px; right: 148px; bottom: 72px; font-size: 12px; }
 #acts [data-act=limp] { width: 46px; height: 46px; right: 136px; bottom: 124px; font-size: 12px; }
+#gearPad { position: absolute; right: 76px; bottom: 208px; display: flex; gap: 5px; flex-direction: row-reverse; } #gearPad button { --k: 0; position: static; flex: none; width: 50px; height: 50px; padding: 0 2px; font-size: 10.5px; background: conic-gradient(rgba(134, 84, 214, .88) calc(360deg - var(--k) * 360deg), rgba(24, 27, 31, .62) 0); } .touch #gears { display: none; }
 #tops, #ctx { position: fixed; right: calc(12px + var(--sr)); display: flex; gap: 6px; } #tops { top: calc(10px + var(--st)); } #ctx { top: calc(58px + var(--st)); }
 #tops button, #ctx button { position: static; border-radius: 4px; padding: 0 12px; height: 40px; box-shadow: none; } #ctx button { background: rgba(111, 210, 94, .78); color: #10200c; }
 #stick { position: fixed; left: calc(86px + var(--sl)); top: calc(100% - 92px - var(--sb)); width: 112px; height: 112px; margin: -56px; border-radius: 50%; background: rgba(24, 27, 31, .3); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .22); pointer-events: none; }
@@ -151,8 +159,10 @@ html, body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; -webkit-
 .touch #chat { left: calc(116px + var(--sl)); top: calc(10px + var(--st)); bottom: auto; width: 32vw; display: flex; flex-direction: column-reverse; } .touch #log { font-size: 13px; } .touch #chatIn { font-size: 16px; margin: 0 0 6px; }
 .touch #gains { right: auto; left: 50%; bottom: 128px; transform: translateX(-50%); text-align: center; font-size: 13px; } .touch #toast { top: 60px; font-size: 14px; padding: 8px 14px; max-width: 44vw; } .touch #hint { top: calc(50% + 26px); font-size: 13px; padding: 5px 10px; }
 .touch .panel { touch-action: pan-y; } .touch .panel h2 { font-size: 18px; } .touch #chest footer span { display: none; } .touch #chest { top: 8px; transform: translateX(-50%); padding: 10px 14px; } .touch #chest header { margin-bottom: 8px; } .touch #chest footer { margin-top: 8px; } .touch #chestGrid { grid-template-columns: repeat(10, clamp(28px, 4.35vw, 42px)); gap: 3px; }
+.touch #shop { top: 8px; transform: translateX(-50%); padding: 8px 14px; width: min(620px, calc(100vw - 24px)); } .touch #shop header { margin-bottom: 6px; } .touch #shopPick { margin-top: 6px; min-height: 48px; } .touch #shopPick span { font-size: 12px; } .touch #shop footer { margin-top: 4px; } .touch #money { font-size: 12px; margin-top: 2px; }
 .touch #emote, .touch #menu { top: 50%; } .touch #menu label { padding: 5px 0; } .touch #name { font-size: 17px; } .touch .sw { width: 30px; height: 30px; } .touch .keys { display: none; }
-@media (orientation: portrait) { .touch #acts { bottom: calc(150px + var(--sb)); } .touch #stick { top: calc(100% - 240px - var(--sb)); } .touch #bar, .touch #chestGrid { grid-template-columns: repeat(10, clamp(26px, 8.4vw, 42px)); } .touch #gains { bottom: 340px; } .touch #chat { top: calc(130px + var(--st)); left: 12px; width: 60vw; } .touch #toast { top: 24%; max-width: 88vw; width: max-content; } .touch #emos { grid-template-columns: repeat(2, 1fr); } }
+@media (orientation: landscape) { .touch #shopGrid { grid-template-columns: repeat(12, 1fr); gap: 3px; } }
+@media (orientation: portrait) { .touch #tops { gap: 4px; } .touch #tops button { padding: 0 7px; font-size: 12px; } .touch #acts { bottom: calc(150px + var(--sb)); } .touch #stick { top: calc(100% - 240px - var(--sb)); } .touch #bar, .touch #chestGrid { grid-template-columns: repeat(10, clamp(26px, 8.4vw, 42px)); } .touch #gains { bottom: 340px; } .touch #chat { top: calc(130px + var(--st)); left: 12px; width: 60vw; } .touch #toast { top: 24%; max-width: 88vw; width: max-content; } .touch #emos { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 900px) { .keys { display: none; } #topright { width: 180px; } #map { width: 110px; height: 110px; } }
 @media (max-height: 620px) { #start { margin: 0; } h1 { font-size: 56px; } .lead { margin: 10px 0; } }
 @media (max-height: 460px) { #title { padding: 14px calc(20px + env(safe-area-inset-left, 0px)); align-items: flex-start; } #start { width: min(640px, 100%); } h1 { font-size: 40px; } h1 br { display: none; } .lead { font-size: 15px; margin: 6px 0 10px; max-width: none; } .who { margin-bottom: 10px; } #go { padding: 12px; } #load, .status { margin-top: 6px; } }

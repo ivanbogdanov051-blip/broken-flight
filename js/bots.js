@@ -37,12 +37,12 @@ function plan(a) {
 }
 
 function choose(a) {                                       // pick the next thing to do
-  const p = a.pos, chest = W.chestsOf(a.pid)[0]; a.modeT = G.time + rand(14, 26); a.target = a.mode = null;
+  const t0 = G.time, p = a.pos, chest = W.chestsOf(a.pid)[0]; a.modeT = G.time + rand(14, 26); a.target = a.mode = null;
   if (!chest && a.inv.length >= 2) { a.mode = 'build'; a.plan = plan(a); a.modeT = G.time + 70; return; }
   if (chest && a.inv.length >= 8) { a.mode = 'stash'; a.target = chest; a.modeT = G.time + 35; return; }
   const r = Math.random();
   if (r < .14) { const l = [...W.frees].filter(c => T[c.t].k === 'chest' && c.o !== a.pid && c.c?.length && d3(c, p) < 260); if (l.length) { l.sort((x, y) => W.value(y) / (60 + d3(y, p)) - W.value(x) / (60 + d3(x, p))); a.mode = 'raid'; a.target = l[Math.random() * Math.min(4, l.length) | 0]; a.modeT = G.time + 40; return; } }
-  if (r < .24) { let b = null, bd = 110; for (const o of G.actors.values()) if (o !== a && !o.dead && !o.idle && d3(o.pos, p) < bd) { bd = d3(o.pos, p); b = o; } if (b && !(b.god > G.time)) { a.foe = b.id; a.foeT = G.time + rand(8, 16); return; } }
+  if (r < .24) { let b = null, bd = 110; for (const o of G.actors.values()) if (o !== a && !o.dead && !o.idle && !(o.hideT > t0) && d3(o.pos, p) < bd) { bd = d3(o.pos, p); b = o; } if (b && !(b.god > G.time)) { a.foe = b.id; a.foeT = G.time + rand(8, 16); return; } }
   if (r < .34) { a.mode = 'stunt'; const s = pick(W.structs); a.target = { x: s.x + rand(-30, 30), y: rand(8, 60), z: s.z + rand(-30, 30) }; a.modeT = G.time + 9; return; }
   if (r < .4) { a.mode = 'party'; a.party = G.time + rand(2.5, 5); a.modeT = a.party; if (Math.random() < .4) say(a, 'idle'); return; }
   let best = null, bs = -1; const range = a.inv.length < 3 ? 150 : 100; for (const it of W.items.values()) { const d = d3(it, p); if (d > range || (a.bad && a.bad.has(it.id))) continue; const s = (T[it.t].v + 8) / (d + 14) * rand(.6, 1.4); if (s > bs) { bs = s; best = it; } } a.mode = best ? 'loot' : 'stunt'; a.target = best || { x: rand(-HALF, HALF) * .8, y: 25, z: rand(-HALF, HALF) * .8 }; a.modeT = G.time + (best ? 14 : 9);
@@ -64,11 +64,12 @@ function think(a, dt) {
   if (!(a.gearT > t)) { a.gearT = t + rand(2, 4); a.brave = Math.random() < .13; a.alt = rand(-4, 24); arm(a);   // put on hats, eat when hurt
     for (const i of a.inv) { const w = T[i].wear; if (w && !a.worn.some(j => T[j].wear.slot === w.slot)) { a.worn = [...a.worn, i]; a.refit(); G.net.botJoined(a); break; } } const f = a.inv.findIndex(i => T[i].heal); if (a.hp < 55 && f >= 0) { a.hp = Math.min(100, a.hp + T[a.inv[f]].heal); G.net.H({ k: 'use', t: a.inv[f] }, a); G.sfx('eat', p); } }
   const foe = a.foe && G.actors.get(a.foe);
-  if (foe && !foe.dead && a.foeT > t && d3(foe.pos, p) < 140) {
+  if (foe && !foe.dead && !(foe.hideT > t) && a.foeT > t && d3(foe.pos, p) < 140) {
     const d = steer(a, { x: foe.pos.x, y: foe.pos.y, z: foe.pos.z }, 1.6, d3(foe.pos, p) > 14 && a.hp > 45 ? 1 : 0), dir = look(a, foe.pos); if (a.hp < 22 && Math.random() < .02) { a.foe = null; a.mode = null; }
-    const s = specOf(T[a.held]), near = s && (s.k === 'dash' ? 11 : s.k === 'shot' || s.k === 'beam' ? Math.min(s.r, 18) : s.r * .85);
+    const reach = s => s.k === 'self' ? 12 : s.k === 'dash' ? 11 : s.k === 'shot' || s.k === 'beam' ? Math.min(s.r, 18) : s.r * .85, s = specOf(T[a.held]), near = s && reach(s);
+    for (const i of a.worn) { const g = T[i].wear.slot; if (d < reach(specOf(T[i])) && Math.random() < .012 && !(a.gear?.[g] > t) && G.combat.special(a, dir, i)) { a.gear[g] += rand(2, 7); if (a.dead || foe.dead) return; break; } }
     if (s && d < near && !(a.spT > t) && Math.random() < .025 && G.combat.special(a, dir)) { a.hitT = t + .6; a.yaw = Math.atan2(dir.x, dir.z); a.spT += rand(1, 5); }
-    if (!(a.hitT > t)) { if (d < 3.2) { a.hitT = t + rand(.5, .9); G.combat.swing(a, dir); } else if (d > 8 && d < 34 && a.inv.length && Math.random() < .03) { const k = a.inv.findIndex(i => T[i].boom) >= 0 ? a.inv.findIndex(i => T[i].boom) : a.inv.findIndex(i => T[i].k === 'item' && !T[i].wear); if (k >= 0) { a.hitT = t + rand(1, 2.2); const i = a.inv[k]; dir.y += d * .006; a.yaw = Math.atan2(dir.x, dir.z); G.combat.throw(a, i, dir); arm(a); } } }
+    if (!(a.hitT > t)) { if (d < 3.2) { a.hitT = t + rand(.5, .9) * (T[a.held]?.sp || 1); G.combat.swing(a, dir); } else if (d > 8 && d < 34 && a.inv.length && Math.random() < .03) { const k = a.inv.findIndex(i => T[i].boom) >= 0 ? a.inv.findIndex(i => T[i].boom) : a.inv.findIndex(i => T[i].k === 'item' && !T[i].wear); if (k >= 0) { a.hitT = t + rand(1, 2.2); const i = a.inv[k]; dir.y += d * .006; a.yaw = Math.atan2(dir.x, dir.z); G.combat.throw(a, i, dir); arm(a); } } }
     if (p.y - foe.pos.y > 5 && Math.hypot(p.x - foe.pos.x, p.z - foe.pos.z) < 3 && Math.random() < .05) I.slam = true; return;
   } else if (a.foe) { a.foe = null; a.mode = null; }
   if (!a.mode || t > a.modeT) { if (a.mode === 'loot' && a.target) (a.bad = a.bad || new Set()).add(a.target.id); choose(a); if (a.foe) return; }

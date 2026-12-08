@@ -2,6 +2,7 @@
 // so you can steer while the jet is held. Everything feeds the same inputs as keyboard and mouse.
 import { G, clamp } from './g.js';
 import { T } from './catalog.js';
+import { BODY } from './player.js';
 
 const $ = id => document.getElementById(id), P = G.player, R = 56, stick = $('stick'), knob = stick.firstElementChild;
 const on = v => { if (G.touch === v) return; G.touch = v; document.body.classList.toggle('touch', v); if (G.ready) { G.ui.describe(); letGo(); } };
@@ -17,7 +18,7 @@ const ACT = {
   grab: [() => { key('KeyE', true); P.tapE = true; P.vacT = setTimeout(() => key('KeyF', true), 280); }, () => { clearTimeout(P.vacT); key('KeyE', false); key('KeyF', false); }],
   slam: [() => key('KeyC', true), () => key('KeyC', false)],
   limp: [() => key('KeyG', true), () => key('KeyG', false)],
-  special: [() => P.special()], home: [null, () => P.home()],
+  special: [() => P.special()], shop: [null, () => P.setUi('shop')], ...Object.fromEntries(BODY.map((s, i) => ['gear' + i, [() => { const t = P.wornAt(s); if (t !== undefined) P.gear(t); }]])), home: [null, () => P.home()],
   shape: [() => P.shape()], turn: [() => P.turn()], back: [() => P.reclaim()],
   chat: [null, () => P.setUi('chat')], emotes: [null, () => P.setUi('emote')], menu: [null, () => P.setUi('menu')],
 };
@@ -39,13 +40,12 @@ addEventListener('pointermove', move); addEventListener('pointerup', end); addEv
 addEventListener('touchstart', () => on(true), { passive: true }); addEventListener('keydown', e => { if (/^(Key[WASD]|Space)$/.test(e.code) && P.ui !== 'chat' && !/INPUT/.test(document.activeElement?.tagName)) on(false); });
 for (const ev of ['gesturestart', 'dblclick']) document.addEventListener(ev, e => e.preventDefault());                // no accidental zoom
 $('chatIn').addEventListener('blur', () => { if (G.touch && P.ui === 'chat') setTimeout(() => { if (P.ui === 'chat') P.setUi(null); }, 150); });
-$('start').addEventListener('submit', () => { if (!G.mobile) return; const d = document.documentElement; try { d.requestFullscreen?.({ navigationUI: 'hide' })?.then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } catch { /* iPhones have no full screen */ } });
 
 // show only the buttons that make sense right now
 let was = '';
 setInterval(() => {
-  if (!G.touch || !G.playing || !G.me) return; const t = T[P.inv[P.sel]], p = P.target?.p, mine = p?.o === G.net.pid, build = t && t.k !== 'item', near = P.hint();
-  const s = [build ? 'Build' : t?.wear ? (P.worn.has(P.sel) ? 'Take off' : 'Wear') : t?.heal || t?.rush ? 'Eat' : 'Hit', P.target?.it ? 'Grab' : p && near?.key?.includes('E') ? (near.key === 'Hold E' ? 'Pick lock' : near.s.startsWith('Close') ? 'Close' : 'Open') : 'Vacuum', t?.k === 'wall' ? 1 : 0, build ? 1 : 0, mine ? 1 : 0, t ? 1 : 0, G.me.grounded ? 0 : 1].join('|'); if (s === was) return; was = s;
-  const [hit, grab, shape, turn, back, thr, slam] = s.split('|'), b = a => document.querySelector(`[data-act=${a}]`); b('hit').textContent = hit; b('grab').textContent = grab; b('shape').hidden = shape === '0'; b('turn').hidden = turn === '0'; b('back').hidden = back === '0'; b('throw').classList.toggle('dim', thr === '0'); b('slam').classList.toggle('dim', slam === '0');
+  if (!G.touch || !G.playing || !G.me) return; const t = T[P.inv[P.sel]], p = P.target?.p, mine = p?.o === G.net.pid, build = t?.put && !(t.b && P.noPut), near = P.hint();
+  const s = [build ? 'Build' : t?.wear ? (P.worn.has(P.sel) ? 'Take off' : 'Wear') : t?.heal || t?.rush ? 'Eat' : 'Hit', P.target?.it ? 'Grab' : p && near?.key?.includes('E') ? (near.key === 'Hold E' ? 'Pick lock' : near.s.startsWith('Close') ? 'Close' : 'Open') : 'Vacuum', t?.k === 'wall' ? 1 : t?.b ? 2 : 0, build && !t.b ? 1 : 0, mine ? 1 : 0, t ? 1 : 0, G.me.grounded ? 0 : 1].join('|'); if (s === was) return; was = s;
+  const [hit, grab, shape, turn, back, thr, slam] = s.split('|'), b = a => document.querySelector(`[data-act=${a}]`); b('hit').textContent = hit; b('grab').textContent = grab; b('shape').hidden = shape === '0'; b('shape').textContent = shape === '2' ? (hit === 'Build' ? 'Hit instead' : 'Build instead') : 'Shape'; b('turn').hidden = turn === '0'; b('back').hidden = back === '0'; b('throw').classList.toggle('dim', thr === '0'); b('slam').classList.toggle('dim', slam === '0');
 }, 120);
 G.letGo = letGo; on(G.mobile);
