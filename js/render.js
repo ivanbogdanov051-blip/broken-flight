@@ -3,7 +3,7 @@ import * as THREE from '../lib/three.js';
 import { G, HALF, clamp, lerp, rng, store } from './g.js';
 import { GEO, T } from './catalog.js';
 
-const R = G.render = { dyn: new Map(), stat: new Map() };
+const R = G.render = { dyn: new Map(), stat: new Map(), view: new Map() };
 export const QUALITY = {
   low: { pr: .8, shadow: 1024, bloom: 0, view: 170, parts: .4, msaa: 0 },
   medium: { pr: 1, shadow: 1024, bloom: 1, view: 260, parts: .75, msaa: 0 },
@@ -62,11 +62,11 @@ function makeTextures() {
   return t;
 }
 
-const U = R.uniforms = { uTex: { value: null }, uTime: { value: 0 } };
-function worldMaterial(transparent) {
+const U = R.uniforms = { uTex: { value: null }, uTime: { value: 0 }, uDim: { value: 1 } };
+function worldMaterial(transparent, hands) {                // hands: what I hold in first person; it gets no shadows, only uDim
   const m = new THREE.MeshStandardMaterial({ transparent, depthWrite: !transparent, side: transparent ? THREE.DoubleSide : THREE.FrontSide });
   m.onBeforeCompile = s => {
-    s.uniforms.uTex = U.uTex; s.uniforms.uTime = U.uTime;
+    s.uniforms.uTex = U.uTex; s.uniforms.uTime = U.uTime; s.uniforms.uDim = U.uDim; if (hands) s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDim;').replace('#include <opaque_fragment>', 'outgoingLight=mix(outgoingLight*uDim,outgoingLight,step(.01,-vMat.z)*vTint);\n#include <opaque_fragment>');
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       attribute vec4 iMat; attribute vec4 iCol; attribute vec3 vcol; attribute vec2 aux; uniform float uTime;
       varying vec4 vMat; varying vec4 vI; varying vec3 vV; varying vec2 vT; varying float vTint;
@@ -93,15 +93,15 @@ function worldMaterial(transparent) {
 
 // ---------- instance batches: one draw call per shape ----------
 class Batch {
-  constructor(key, cap, transparent) { this.key = key; this.tr = transparent; this.n = 0; this.alloc(cap); }
+  constructor(key, cap, transparent, hands) { this.key = key; this.tr = transparent; this.hands = hands; this.n = 0; this.alloc(cap); }
   alloc(cap) {
     const src = GEO[this.key].geo, g = new THREE.BufferGeometry(), old = this.mesh;
     for (const a in src.attributes) g.setAttribute(a, src.attributes[a]);
     this.mat = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); this.col = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     this.mat.usage = this.col.usage = THREE.DynamicDrawUsage;
     g.setAttribute('iMat', this.mat); g.setAttribute('iCol', this.col);
-    const m = new THREE.InstancedMesh(g, this.tr ? R.matT : R.matO, cap);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = !this.tr; m.receiveShadow = true; m.count = 0;
+    const m = new THREE.InstancedMesh(g, this.hands ? (this.tr ? R.matVT : R.matV) : this.tr ? R.matT : R.matO, cap);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = !this.tr && !this.hands; m.receiveShadow = !this.hands; m.count = 0;
     m.onBeforeShadow = () => { m.count = Math.min(this.n, this.near ?? this.n); }; m.onAfterShadow = () => { m.count = this.n; };   // only close instances cast shadows
     if (old) { this.mat.array.set(old.geometry.attributes.iMat.array); this.col.array.set(old.geometry.attributes.iCol.array); m.instanceMatrix.array.set(old.instanceMatrix.array); R.scene.remove(old); old.geometry.dispose(); old.dispose(); }
     this.mesh = m; this.cap = cap; R.scene.add(m);
@@ -119,19 +119,20 @@ class Batch {
     for (const [a, s] of [[m.instanceMatrix, 16], [this.mat, 4], [this.col, 4]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * s); a.needsUpdate = true; }
   }
 }
-const batch = (map, key, tr, cap) => { const k = tr ? key + '~' : key; let b = map.get(k); if (!b) map.set(k, b = new Batch(key, cap, !!tr)); return b; };
+const batch = (map, key, tr, cap) => { const k = tr ? key + '~' : key; let b = map.get(k); if (!b) map.set(k, b = new Batch(key, cap, !!tr, map === R.view)); return b; };
 R.statBatch = (key, tr) => batch(R.stat, key, tr, 64);
 // dynamic instances are re-submitted every frame
 R.draw = (key, matrix, type, dmg, tint, alpha) => batch(R.dyn, key, alpha || T[type].tr, 16).push(matrix, type, dmg, tint, alpha);
-R.beginDyn = () => { for (const b of R.dyn.values()) b.n = 0; };
-R.endDyn = () => { for (const b of R.dyn.values()) b.flush(); };
+R.drawView = (key, matrix, type) => batch(R.view, key, T[type].tr, 4).push(matrix, type);
+R.beginDyn = () => { for (const m of [R.dyn, R.view]) for (const b of m.values()) b.n = 0; };
+R.endDyn = () => { for (const m of [R.dyn, R.view]) for (const b of m.values()) b.flush(); };
 
 // ---------- setup ----------
 R.init = canvas => {
   const r = R.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
   r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace;
   const sc = R.scene = new THREE.Scene(); R.cam = new THREE.PerspectiveCamera(70, 1, .1, 1400);
-  U.uTex.value = makeTextures(); R.matO = worldMaterial(false); R.matT = worldMaterial(true);
+  U.uTex.value = makeTextures(); R.matO = worldMaterial(false); R.matT = worldMaterial(true); R.matV = worldMaterial(false, true); R.matVT = worldMaterial(true, true); R.matV.customProgramCacheKey = R.matVT.customProgramCacheKey = () => 'hands';
   sc.fog = new THREE.Fog(0xbfc7cf, 120, 400);
 
   R.sun = new THREE.DirectionalLight(0xfff0d8, 3.2); R.sun.castShadow = true; const sh = R.sun.shadow; sh.camera.left = sh.camera.bottom = -62; sh.camera.right = sh.camera.top = 62; sh.camera.near = 10; sh.camera.far = 330; sh.bias = -.0004; sh.normalBias = .06; sh.mapSize.set(2048, 2048);

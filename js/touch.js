@@ -3,6 +3,7 @@
 import { G, clamp } from './g.js';
 import { T } from './catalog.js';
 import { BODY } from './player.js';
+import { styleOf } from './moves.js';
 
 const $ = id => document.getElementById(id), P = G.player, R = 56, stick = $('stick'), knob = stick.firstElementChild;
 const on = v => { if (G.touch === v) return; G.touch = v; document.body.classList.toggle('touch', v); if (G.ready) { G.ui.describe(); letGo(); } };
@@ -20,7 +21,7 @@ const ACT = {
   limp: [() => key('KeyG', true), () => key('KeyG', false)],
   special: [() => P.special()], shop: [null, () => P.setUi('shop')], ...Object.fromEntries(BODY.map((s, i) => ['gear' + i, [() => { const t = P.wornAt(s); if (t !== undefined) P.gear(t); }]])), home: [null, () => P.home()],
   shape: [() => P.shape()], turn: [() => P.turn()], back: [() => P.reclaim()],
-  chat: [null, () => P.setUi('chat')], emotes: [null, () => P.setUi('emote')], menu: [null, () => P.setUi('menu')],
+  chat: [null, () => P.setUi('chat')], emotes: [null, () => P.setUi('emote')], view: [null, () => P.view()], menu: [null, () => P.setUi('menu')],
 };
 const end = e => { const h = held.get(e.pointerId); if (!h) return; held.delete(e.pointerId); if (h.stick) { P.stick = null; stick.classList.remove('on'); stick.style.left = stick.style.top = knob.style.transform = ''; } if (h.act) { h.el.classList.remove('on'); ACT[h.act][1]?.(); } };
 const letGo = () => { for (const id of [...held.keys()]) { const h = held.get(id); if (h.act && !ACT[h.act][0]) held.delete(id); else end({ pointerId: id }); } P.stick = null; };
@@ -45,7 +46,7 @@ $('chatIn').addEventListener('blur', () => { if (G.touch && P.ui === 'chat') set
 let was = '';
 setInterval(() => {
   if (!G.touch || !G.playing || !G.me) return; const t = T[P.inv[P.sel]], p = P.target?.p, mine = p?.o === G.net.pid, build = t?.put && !(t.b && P.noPut), near = P.hint();
-  const s = [build ? 'Build' : t?.wear ? (P.worn.has(P.sel) ? 'Take off' : 'Wear') : t?.heal || t?.rush ? 'Eat' : 'Hit', P.target?.it ? 'Grab' : p && near?.key?.includes('E') ? (near.key === 'Hold E' ? 'Pick lock' : near.s.startsWith('Close') ? 'Close' : 'Open') : 'Vacuum', t?.k === 'wall' ? 1 : t?.b ? 2 : 0, build && !t.b ? 1 : 0, mine ? 1 : 0, t ? 1 : 0, G.me.grounded ? 0 : 1].join('|'); if (s === was) return; was = s;
+  const s = [build ? 'Build' : t?.wear ? (P.worn.has(P.sel) ? 'Take off' : 'Wear') : t?.heal || t?.rush ? 'Eat' : t?.cat === 'boom' ? 'Throw' : styleOf(t).shoot ? 'Shoot' : 'Hit', P.target?.it ? 'Grab' : p && near?.key?.includes('E') ? (near.key === 'Hold E' ? 'Pick lock' : near.s.startsWith('Close') ? 'Close' : 'Open') : 'Vacuum', t?.k === 'wall' ? 1 : t?.b ? 2 : 0, build && !t.b ? 1 : 0, mine ? 1 : 0, t ? 1 : 0, G.me.grounded ? 0 : 1].join('|'); if (s === was) return; was = s;
   const [hit, grab, shape, turn, back, thr, slam] = s.split('|'), b = a => document.querySelector(`[data-act=${a}]`); b('hit').textContent = hit; b('grab').textContent = grab; b('shape').hidden = shape === '0'; b('shape').textContent = shape === '2' ? (hit === 'Build' ? 'Hit instead' : 'Build instead') : 'Shape'; b('turn').hidden = turn === '0'; b('back').hidden = back === '0'; b('throw').classList.toggle('dim', thr === '0'); b('slam').classList.toggle('dim', slam === '0');
 }, 120);
 G.letGo = letGo; on(G.mobile);

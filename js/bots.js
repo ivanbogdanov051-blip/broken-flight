@@ -1,7 +1,7 @@
 // Bots. They fly with exactly the same physics and inputs as a player: loot, build a home, stash, raid, fight, show off.
 import { G, rand, pick, hyp, clamp, angDiff, HALF, LOT, CELL, r2 } from './g.js';
 import { T, CHEST, wallType, trapType } from './catalog.js';
-import { specOf } from './moves.js';
+import { specOf, styleOf } from './moves.js';
 import { freeLots } from './structures.js';
 import { EMOTES } from './emotes.js';
 import { makeActor, dropActor } from './actor.js';
@@ -37,12 +37,12 @@ function plan(a) {
 }
 
 function choose(a) {                                       // pick the next thing to do
-  const t0 = G.time, p = a.pos, chest = W.chestsOf(a.pid)[0]; a.modeT = G.time + rand(14, 26); a.target = a.mode = null;
+  const p = a.pos, chest = W.chestsOf(a.pid)[0]; a.modeT = G.time + rand(14, 26); a.target = a.mode = null;
   if (!chest && a.inv.length >= 2) { a.mode = 'build'; a.plan = plan(a); a.modeT = G.time + 70; return; }
   if (chest && a.inv.length >= 8) { a.mode = 'stash'; a.target = chest; a.modeT = G.time + 35; return; }
   const r = Math.random();
   if (r < .14) { const l = [...W.frees].filter(c => T[c.t].k === 'chest' && c.o !== a.pid && c.c?.length && d3(c, p) < 260); if (l.length) { l.sort((x, y) => W.value(y) / (60 + d3(y, p)) - W.value(x) / (60 + d3(x, p))); a.mode = 'raid'; a.target = l[Math.random() * Math.min(4, l.length) | 0]; a.modeT = G.time + 40; return; } }
-  if (r < .24) { let b = null, bd = 110; for (const o of G.actors.values()) if (o !== a && !o.dead && !o.idle && !(o.hideT > t0) && d3(o.pos, p) < bd) { bd = d3(o.pos, p); b = o; } if (b && !(b.god > G.time)) { a.foe = b.id; a.foeT = G.time + rand(8, 16); return; } }
+  if (r < .24) { let b = null, bd = 110; for (const o of G.actors.values()) if (o !== a && !o.dead && !o.idle && !o.unseen && d3(o.pos, p) < bd) { bd = d3(o.pos, p); b = o; } if (b && !(b.god > G.time)) { a.foe = b.id; a.foeT = G.time + rand(8, 16); return; } }
   if (r < .34) { a.mode = 'stunt'; const s = pick(W.structs); a.target = { x: s.x + rand(-30, 30), y: rand(8, 60), z: s.z + rand(-30, 30) }; a.modeT = G.time + 9; return; }
   if (r < .4) { a.mode = 'party'; a.party = G.time + rand(2.5, 5); a.modeT = a.party; if (Math.random() < .4) say(a, 'idle'); return; }
   let best = null, bs = -1; const range = a.inv.length < 3 ? 150 : 100; for (const it of W.items.values()) { const d = d3(it, p); if (d > range || (a.bad && a.bad.has(it.id))) continue; const s = (T[it.t].v + 8) / (d + 14) * rand(.6, 1.4); if (s > bs) { bs = s; best = it; } } a.mode = best ? 'loot' : 'stunt'; a.target = best || { x: rand(-HALF, HALF) * .8, y: 25, z: rand(-HALF, HALF) * .8 }; a.modeT = G.time + (best ? 14 : 9);
@@ -59,17 +59,19 @@ function steer(a, t, arrive, style = 0) {                  // fly or run towards
 function arm(a) { let b = -1, s = 0; for (const i of a.inv) { const t = T[i], k = t.dmg * t.brk * (t.boom ? .1 : 1); if (k > s) { s = k; b = i; } } a.held = b; }
 const look = (a, t) => { const dx = t.x - a.pos.x, dy = t.y - a.pos.y, dz = t.z - a.pos.z, l = hyp(dx, dy, dz) || 1; return { x: dx / l, y: dy / l, z: dz / l }; };
 
+const reach = (a, s) => s.k === 'throw' || s.k === 'fix' || s.k === 'fetch' ? 0 : s.k === 'rewind' ? (a.hp < 45 ? 12 : 0) : s.hp && s.k === 'self' ? (a.hp < 65 ? 12 : 0) : s.k === 'self' ? 12 : s.k === 'dash' ? s.v * (s.time || .42) * .6 : s.k === 'zone' ? (s.aim ? Math.min(s.r, 18) : s.rad * .8) : s.k === 'blink' ? (s.cut ? s.r : 14) : ['shot', 'beam', 'rain', 'hook'].includes(s.k) ? Math.min(s.r * .85, 22) : s.r * .8;   // from how far an ability makes sense
 function think(a, dt) {
-  const I = a.inp, p = a.pos, t = G.time; I.slam = I.flop = false; if (a.rag) { I.jump = Math.random() < .3; return; }
+  const I = a.inp, p = a.pos, t = G.time; I.slam = I.flop = false; if (a.rag) { I.jump = Math.random() < .3; return; } if (a.st.dance > t) { I.x = I.z = 0; I.jump = I.sprint = false; return; } if (a.st.blind > t) { if (Math.random() < .06) { const g = rand(6.28); I.x = Math.cos(g); I.z = Math.sin(g); } return; }   // blind: stumble around
   if (!(a.gearT > t)) { a.gearT = t + rand(2, 4); a.brave = Math.random() < .13; a.alt = rand(-4, 24); arm(a);   // put on hats, eat when hurt
-    for (const i of a.inv) { const w = T[i].wear; if (w && !a.worn.some(j => T[j].wear.slot === w.slot)) { a.worn = [...a.worn, i]; a.refit(); G.net.botJoined(a); break; } } const f = a.inv.findIndex(i => T[i].heal); if (a.hp < 55 && f >= 0) { a.hp = Math.min(100, a.hp + T[a.inv[f]].heal); G.net.H({ k: 'use', t: a.inv[f] }, a); G.sfx('eat', p); } }
+    for (const i of a.inv) { const w = T[i].wear; if (w && !a.worn.some(j => T[j].wear.slot === w.slot)) { a.worn = [...a.worn, i]; a.refit(); G.net.botJoined(a); break; } } const f = a.inv.findIndex(i => T[i].heal); if (a.hp < 55 && f >= 0) { const i = a.inv[f]; G.net.H({ k: 'use', t: i }, a); G.combat.eat(a, i); } }
   const foe = a.foe && G.actors.get(a.foe);
-  if (foe && !foe.dead && !(foe.hideT > t) && a.foeT > t && d3(foe.pos, p) < 140) {
+  if (foe && !foe.dead && !foe.unseen && a.foeT > t && d3(foe.pos, p) < 140) {
     const d = steer(a, { x: foe.pos.x, y: foe.pos.y, z: foe.pos.z }, 1.6, d3(foe.pos, p) > 14 && a.hp > 45 ? 1 : 0), dir = look(a, foe.pos); if (a.hp < 22 && Math.random() < .02) { a.foe = null; a.mode = null; }
-    const reach = s => s.k === 'self' ? 12 : s.k === 'dash' ? 11 : s.k === 'shot' || s.k === 'beam' ? Math.min(s.r, 18) : s.r * .85, s = specOf(T[a.held]), near = s && reach(s);
-    for (const i of a.worn) { const g = T[i].wear.slot; if (d < reach(specOf(T[i])) && Math.random() < .012 && !(a.gear?.[g] > t) && G.combat.special(a, dir, i)) { a.gear[g] += rand(2, 7); if (a.dead || foe.dead) return; break; } }
+    const s = specOf(T[a.held]), near = s && reach(a, s), gun = styleOf(T[a.held]);
+    for (const i of a.worn) { const g = T[i].wear.slot; if (d < reach(a, specOf(T[i])) && Math.random() < .012 && !(a.gear?.[g] > t) && G.combat.special(a, dir, i)) { a.gear[g] += rand(2, 7); if (a.dead || foe.dead) return; break; } }
     if (s && d < near && !(a.spT > t) && Math.random() < .025 && G.combat.special(a, dir)) { a.hitT = t + .6; a.yaw = Math.atan2(dir.x, dir.z); a.spT += rand(1, 5); }
-    if (!(a.hitT > t)) { if (d < 3.2) { a.hitT = t + rand(.5, .9) * (T[a.held]?.sp || 1); G.combat.swing(a, dir); } else if (d > 8 && d < 34 && a.inv.length && Math.random() < .03) { const k = a.inv.findIndex(i => T[i].boom) >= 0 ? a.inv.findIndex(i => T[i].boom) : a.inv.findIndex(i => T[i].k === 'item' && !T[i].wear); if (k >= 0) { a.hitT = t + rand(1, 2.2); const i = a.inv[k]; dir.y += d * .006; a.yaw = Math.atan2(dir.x, dir.z); G.combat.throw(a, i, dir); arm(a); } } }
+    if (gun.shoot && d < Math.min(gun.reach * .8, 26)) { if (d < 9) { I.x *= -.5; I.z *= -.5; } if (!(a.hitT > t) && G.combat.clear(p, foe.pos)) { const e = .05 + hyp(foe.vel.x, foe.vel.y, foe.vel.z) * .003, lead = d / gun.v, w = look(a, { x: foe.pos.x + foe.vel.x * lead * .6, y: foe.pos.y + foe.vel.y * lead * .6 + (gun.g || 0) * lead * lead / 2, z: foe.pos.z + foe.vel.z * lead * .6 }); a.hitT = t + (.5 + rand(.5)) * Math.max(.7, gun.cd) * (T[a.held].sp || 1); a.yaw = Math.atan2(w.x, w.z); a.pitch = Math.asin(clamp(w.y, -1, 1)); G.combat.swing(a, { x: w.x + rand(-e, e), y: w.y + rand(-e, e), z: w.z + rand(-e, e) }); } }   // they aim like people, not like machines
+    else if (!(a.hitT > t)) { if (d < 3.2) { a.hitT = t + rand(.5, .9) * (T[a.held]?.sp || 1); G.combat.swing(a, dir); } else if (d > 8 && d < 34 && a.inv.length && Math.random() < .03) { const k = a.inv.findIndex(i => T[i].boom) >= 0 ? a.inv.findIndex(i => T[i].boom) : a.inv.findIndex(i => T[i].k === 'item' && !T[i].wear); if (k >= 0) { a.hitT = t + rand(1, 2.2); const i = a.inv[k]; dir.y += d * .006; a.yaw = Math.atan2(dir.x, dir.z); G.combat.throw(a, i, dir); arm(a); } } }
     if (p.y - foe.pos.y > 5 && Math.hypot(p.x - foe.pos.x, p.z - foe.pos.z) < 3 && Math.random() < .05) I.slam = true; return;
   } else if (a.foe) { a.foe = null; a.mode = null; }
   if (!a.mode || t > a.modeT) { if (a.mode === 'loot' && a.target) (a.bad = a.bad || new Set()).add(a.target.id); choose(a); if (a.foe) return; }

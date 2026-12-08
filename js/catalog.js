@@ -1,7 +1,8 @@
-// Everything that can be carried or built: 1460 items (73 kinds in 20 materials), 225 walls, 75 traps, 1 chest.
+// Everything that can be carried or built: 3460 items (173 kinds in 20 materials), 225 walls, 75 traps, 1 chest.
 // T is the master list; a thing's "type" is simply its index in T (order must stay stable: it is saved).
 import * as THREE from '../lib/three.js';
-import { styleOf, specOf } from './moves.js';
+import { styleOf, specOf, FXNAME } from './moves.js';
+import { MORE, BITS } from './objects.js';
 
 const W = 0;                                // colour 0 = "tinted by the material"
 const K = 0x22252a, GY = 0x8a8f96, RD = 0xd63a2f, YE = 0xffc531, WH = 0xf4f1ea, BR = 0x7a4b28, GN = 0x4a9c3f, OR = 0xff7a1a, BL = 0x2f7de0, PK = 0xf28ab2;
@@ -239,18 +240,18 @@ const add = o => { o.i = T.length; o.r = rar(o.v); T.push(o); BYNAME[o.name] = o
 const shapeOf = ([g, , st, parts]) => {
   const geo = assemble(parts); geo.computeBoundingBox(); const b = geo.boundingBox, c = b.getCenter(new THREE.Vector3());
   geo.translate(-c.x, -c.y, -c.z); geo.computeBoundingBox(); geo.computeBoundingSphere();
-  GEO[g] = { geo, half: b.getSize(new THREE.Vector3()).multiplyScalar(.5), ball: st.ball ? Math.max(.12, b.max.x) : 0, cy: c.y }; const u = st.put; if (!u) return;
+  GEO[g] = { geo, half: b.getSize(new THREE.Vector3()).multiplyScalar(.5), ball: st.ball ? Math.max(.12, b.max.x) : 0, cy: c.y, c }; const u = st.put; if (!u) return;
   const big = geo.clone().rotateY(u.ry || 0); big.computeBoundingBox(); const z = big.boundingBox.getSize(new THREE.Vector3()), k = u.s / Math.max(z.x, z.z); big.scale(k, k, k); big.translate(0, z.y * k / 2, 0);   // the same shape as a building block, standing on y = 0
   const uv = big.attributes.uv; for (let i = 0; i < uv.array.length; i++) uv.array[i] *= k; big.computeBoundingSphere(); GEO[g + '_b'] = { geo: big, half: z.multiplyScalar(k / 2), solid: u.hull };
 };
 const items = ([g, n, st], mats) => {
   for (const [mn, tint, layer, ro, me, dm, vm, w, fx, x] of mats)
     add({ k: 'item', g, name: `${mn} ${n}`, cat: st.c, col: tint, mat: [layer, ro, me], dmg: Math.round(st.d * dm), v: Math.max(1, Math.round(st.v * vm)), w: w * (st.c === 'junk' || st.c === 'shape' ? 1.2 : 1), m: st.m * (x.m || 1), fx, mt: x, tr: x.tr || 0,
-      ...(st.put && { put: 1, cls: 'block', b: g + '_b', hp: x.hp, rub: fx === 'bounce' }), sp: x.sp || 1, cool: x.cool || 1, reach: x.reach || 0, glide: st.glide, bfx: st.bfx, suck: st.suck,
+      ...(st.put && { put: 1, cls: 'block', b: g + '_b', hp: x.hp, rub: fx === 'bounce' }), sp: x.sp || 1, cool: x.cool || 1, reach: x.reach || 0, glide: st.glide, bfx: st.bfx, suck: st.suck, puff: st.puff, soft: st.soft, bits: st.bits, eat: st.eat,
       brk: (st.brk || 1) * (x.brk || 1), knock: (st.knock || 1) * (x.kn || 1), thr: (st.thr || 1) * (x.thr || 1), boom: st.boom ? st.boom * (1 + vm * .06) * (x.boom ? 1.3 : 1) : x.boom || 0, fly: st.fly, heal: st.heal ? Math.round(st.heal * (.8 + vm * .12)) : 0, rush: st.rush ? st.rush * (.8 + vm * .2) : 0,
       wear: st.wear && { ...st.wear, mul: .8 + Math.min(vm, 6) * .2 }, bounce: fx === 'bounce' ? .85 : st.bounce || .25 });
 };
-[...A, ...B2].forEach(shapeOf); A.forEach(a => items(a, IM));
+[...A, ...B2, ...MORE].forEach(shapeOf); for (const k in BITS) shapeOf(['b_' + k, '', {}, BITS[k]]); A.forEach(a => items(a, IM));
 for (const g in F) {
   const f = F[g]; f.geo.computeBoundingSphere(); GEO[g] = { geo: f.geo, form: f, half: new THREE.Vector3(...(f.cls === 'flat' ? [2, .15, 2] : f.cls === 'vol' ? [2, 2, 2] : f.cls === 'post' ? [.45, 2, .45] : [2, g === 'half' || g === 'battlement' ? 1 : 2, .2])) };
   if (f.door) { GEO[g + '_door'] = { geo: assemble([['b', ...f.door.slice(0, 3), 0, 0, 0], g === 'door' ? ['s', .07, .7, 0, .12, YE] : ['b', .4, .06, .06, 0, .12, .6, K]]) }; }
@@ -267,7 +268,7 @@ for (const [g, n, d, parts] of TR) {
   geo.computeBoundingSphere(); GEO.chest = { geo, half: new THREE.Vector3(.68, .48, .46), trap: 1 };
   add({ k: 'chest', put: 1, g: 'chest', cls: 'free', name: 'Chest', col: 0x9b6233, mat: [2, .7, 0], hp: 420, v: 12, w: 1, m: 10, dmg: 22, brk: 1, knock: 1, thr: 1, bounce: .2 });
 }
-A.forEach(a => items(a, IM2)); B2.forEach(a => items(a, [...IM, ...IM2]));
+A.forEach(a => items(a, IM2)); for (const l of [B2, MORE]) l.forEach(a => items(a, [...IM, ...IM2]));
 export const geoOf = t => t.b || t.g;                       // the shape a thing has once it is built
 export const CHEST = BYNAME.Chest;
 export const ITEMS = T.filter(t => t.k === 'item'), WALLS = T.filter(t => t.k === 'wall'), TRAPS = T.filter(t => t.k === 'trap');
@@ -285,15 +286,16 @@ export function describe(i) {
   else if (t.k === 'trap') s.push(t.tdmg ? `${t.tdmg} trap damage` : 'launches anyone', 'click to place');
   else if (t.k === 'chest') s.push('keeps your loot safe', 'click to place');
   else {
-    if (t.boom) s.push(t.suck ? 'sucks everyone in when thrown' : 'explodes when thrown');
+    if (t.cat === 'boom') s.push('click to throw', t.suck ? 'sucks everyone in' : t.soft ? 'no damage to walls' : t.bits ? 'bursts again and again' : 'explodes', ...(t.bfx || '').split(' ').filter(Boolean).map(f => 'people get ' + (FXNAME[f] || f))); else if (t.boom) s.push('explodes when thrown');
     if (t.heal) s.push(`heals ${t.heal}`);
-    if (t.rush) s.push(`${Math.round(t.rush)}s speed rush`);
-    if (t.wear) { const w = t.wear, p = v => Math.round(v * w.mul * 100); if (w.armor) s.push(`+${p(w.armor)}% armor`); if (w.speed) s.push(`+${p(w.speed)}% speed`); if (w.jet) s.push(`+${p(w.jet)}% jetpack`); if (w.jump) s.push(`+${p(w.jump)}% jump`); if (w.ram) s.push(`+${p(w.ram)}% ram`); if (w.regen) s.push('heals over time'); if (w.soft) s.push('no fall damage'); if (w.glide) s.push('you glide'); if (w.cool) s.push(`abilities recharge ${p(w.cool)}% faster`); s.push(`${t.name.split(" ")[0]}: ${t.mt.ws}`, `ability: ${specOf(t).name}`, 'click to wear'); }
+    if (t.rush) s.push(`${Math.round(t.rush)}s speed rush`); if (t.eat) { const e = t.eat; if (e.guard) s.push(`shields you for ${e.guard}s`); if (e.rage) s.push(`hit harder for ${e.rage}s`); if (e.leap) s.push('launches you, then you glide'); }
+    if (t.wear) { const w = t.wear, p = v => Math.round(v * w.mul * 100); if (w.armor) s.push(`+${p(w.armor)}% armor`); if (w.speed) s.push(`+${p(w.speed)}% speed`); if (w.jet) s.push(`+${p(w.jet)}% jetpack`); if (w.jump) s.push(`+${p(w.jump)}% jump`); if (w.ram) s.push(`+${p(w.ram)}% ram`); if (w.regen) s.push('heals over time'); if (w.soft) s.push('no fall damage'); if (w.glide) s.push('you glide'); if (w.punch) s.push(`+${Math.round(w.punch * w.mul)} fist damage`); if (w.cool) s.push(`abilities recharge ${p(w.cool)}% faster`); s.push(`${t.name.split(" ")[0]}: ${t.mt.ws}`, 'click to wear'); }
     if (t.cls === 'block') s.push(`click to place (${fullHp(t)} HP)`);
-    s.push(`${t.dmg} dmg`); if (t.cat === 'weapon' || t.cat === 'junk' || t.cls === 'block') s.push(styleOf(t).say);
+    const g = styleOf(t); s.push(g.shoot ? `${Math.max(1, Math.round(t.dmg * g.d))}${g.n > 1 ? ' x ' + g.n : ''} dmg` : `${t.dmg} dmg`); if (t.cat === 'weapon' || t.cat === 'junk' || t.cls === 'block') s.push(styleOf(t).say);
     if (t.brk > 1) s.push(`x${Math.round(t.brk * 10) / 10} vs walls`);
     if (!t.wear && !(t.mt.boom && t.boom)) s.push(t.mt.say); if (t.glide) s.push('you glide while holding it');
   }
   s.push(`worth ${t.v}`);
   return s.join(' · ');
 }
+export const skill = i => { const s = specOf(T[i]); return s ? `${s.name}: ${s.say}` : ''; };   // its ability in words

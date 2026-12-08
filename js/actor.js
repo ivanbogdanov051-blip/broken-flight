@@ -32,14 +32,17 @@ const DECO = [
 const NOZ = [V(.12, -.34, -.3), V(-.12, -.34, -.3)], PER = PARTS.length + DECO.length, MAXA = 48;
 
 const m4 = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler(), a1 = V(), a2 = V(), a3 = V(), col = new THREE.Color(), dark = new THREE.Color();
-const QX = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), Math.PI / 2), ONE = V(1, 1, 1), ID = { x: 0, y: 0, z: 0, w: 1 };
+const HIDE = new Set([1, 2, 3, 4, 5, 6]);                   // parts you do not see of yourself in first person
+const ALL = [...PARTS.map((p, i) => ({ k: i, i })), ...DECO.map((e, j) => ({ k: e[0], i: -1, e }))].sort((a, b) => HIDE.has(a.k) - HIDE.has(b.k)), HIDDEN = ALL.filter(p => HIDE.has(p.k)).length;   // those come last
+const QZ = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), Math.PI), QX = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), Math.PI / 2), ONE = V(1, 1, 1), ID = { x: 0, y: 0, z: 0, w: 1 };
 const G_FOOT = ((0xffff << 16) | 5) >>> 0;    // feet can stand on buildings and items
-let CAP, FOOT, mesh, used = 0;
+let CAP, FOOT, mesh, used = 0, veiled = 0;
 
 export function initActors() {
   CAP = new RAPIER.Capsule(.36, .3); FOOT = new RAPIER.Ball(.28);
   mesh = new THREE.InstancedMesh(new THREE.RoundedBoxGeometry(1, 1, 1, 2, .07), new THREE.MeshStandardMaterial({ roughness: .48, metalness: .04 }), PER * MAXA);
   mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.setColorAt(0, col); mesh.count = 0; G.render.scene.add(mesh);
+  mesh.onBeforeShadow = () => { mesh.count = used * PER; }; mesh.onAfterShadow = () => { mesh.count = used * PER - veiled; };   // in first person my head and arms still cast a shadow
 }
 
 class Ragdoll {
@@ -91,10 +94,12 @@ export class Actor {
   }
   teleport(x, y, z) { this.pos.set(x, y, z); this.vel.set(0, 0, 0); this.net.p.copy(this.pos); this.net.v.set(0, 0, 0); this.body.setTranslation(this.pos, true); if (this.sim) this.body.setLinvel(this.vel, true); this.pre = null; }
   refit() {                                               // recompute bonuses from worn gear
-    const m = this.mods = { armor: 0, speed: 0, jet: 0, jump: 0, ram: 0, regen: 0, cool: 0, leech: 0, soft: 0, glide: 0 }, safe = this.safe = {};
+    const m = this.mods = { armor: 0, speed: 0, jet: 0, jump: 0, ram: 0, regen: 0, cool: 0, leech: 0, soft: 0, glide: 0, punch: 0 }, safe = this.safe = {};
     for (const i of this.worn) { const w = T[i]?.wear, x = T[i]?.mt; if (w) { for (const k in m) m[k] += (w[k] || 0) * w.mul + (x.wear[k] || 0); if (x.safe) safe[x.safe] = 1; } }
     m.armor = Math.min(m.armor, .7); m.cool = Math.min(m.cool, .5); m.soft = Math.min(m.soft, 1.5);
   }
+
+  get unseen() { return this.hideT > G.time || this.asT > G.time; }   // invisible or disguised
 
   // ---------- name tag ----------
   makeTag() {
@@ -121,9 +126,15 @@ export class Actor {
     if (by && by !== this.id) { this.lastBy = by; this.lastByT = G.time; } if (how) this.lastHow = how; if (fx) this.affect(fx); G.onHurt?.(this, d, by);
     if (this.hp <= 0) this.die(by && by !== this.id ? by : G.time - (this.lastByT || -99) < 8 ? this.lastBy : null, how || this.lastHow);
   }
-  affect(fx) {
-    const s = this.st, t = G.time; if (this.safe?.[fx]) return; if (fx === 'rust') s.rust = t + 5; else if (fx === 'shock') { if (!(s.shockW > t)) { s.shock = t + 1.4; s.shockW = t + 4; G.sfx('zap', this.pos, .6); } } else if (fx === 'sticky') { if (!(s.stickW > t)) { s.glue = t + 1.1; s.stickW = t + 3.5; } }
-    else if (fx === 'slow') s.slow = t + 2.5; else if (fx === 'burn') s.burn = t + 3; else if (fx === 'poison') s.poison = t + 5; else if (fx === 'lift') this.knock(0, 16, 0, 1.4);
+  affect(fx) { for (const f of fx.split(' ')) if (f && !this.safe?.[f]) this.suffer(f); }
+  suffer(f) {                                             // whatever takes control away cannot be repeated right away
+    const s = this.st, t = G.time, once = (k, last, rest) => { if (s[k + 'W'] > t) return false; s[k] = t + last; s[k + 'W'] = t + rest; return true; };
+    if (f === 'rust') s.rust = t + 5; else if (f === 'slow') s.slow = t + 2.5; else if (f === 'burn') s.burn = t + 3; else if (f === 'poison') s.poison = t + 5;
+    else if (f === 'shock') { if (once('shock', 1.4, 4)) G.sfx('zap', this.pos, .6); } else if (f === 'sticky') once('glue', 1.1, 3.5); else if (f === 'blind') once('blind', 2.2, 6); else if (f === 'dizzy') once('dizzy', 3, 7); else if (f === 'heavy') once('heavy', 2.6, 5);
+    else if (f === 'stop') { if (once('stop', 1.2, 5)) { this.dash = this.zip = null; if (!this.rag) { this.vel.set(0, Math.min(0, this.vel.y), 0); this.body.setLinvel(this.vel, true); this.pre = null; } } }
+    else if (f === 'dance') { if (once('dance', 2.4, 8)) { this.emote = [2, 3, 4, 6, 14][Math.random() * 5 | 0]; this.emT = 0; this.dash = null; } }
+    else if (f === 'float') { if (once('float', 2.2, 7)) { this.jumpT = t + .3; this.grounded = false; } } else if (f === 'lift') { if (once('lift', .1, 3)) this.knock(0, 16, 0, 1.4); }
+    else if (f === 'slip') { if (once('slip', .1, 3.5)) { G.sfx('spring', this.pos, .5); this.flop(1.1); } } else if (f === 'disarm') { if (this.held >= 0 && once('disarm', .1, 6)) G.onDisarm?.(this); }
   }
   knock(x, y, z, rag = 0) {
     if (!this.sim) return; this.noCrash = G.time + .12;
@@ -149,13 +160,13 @@ export class Actor {
     for (let i = 0; i < 22; i++) G.fx.chunk(p.x, p.y + rand(-.5, .8), p.z, rand(-7, 7), rand(2, 10), rand(-7, 7), rand(.07, .17), this.color, 5);
   }
   revive(x, y, z) {
-    this.rag?.free(); this.rag = null; this.life = (this.life || 0) + 1; this.body.setEnabled(true); Object.assign(this, { dead: false, hp: 100, energy: 1, st: {}, ragT: 0, blend: 0, slam: false, shieldT: 0, hideT: 0, god: G.time + 2, lastBy: null, lastHow: null });
+    this.rag?.free(); this.rag = null; this.life = (this.life || 0) + 1; this.body.setEnabled(true); Object.assign(this, { dead: false, hp: 100, energy: 1, st: {}, ragT: 0, blend: 0, slam: false, shieldT: 0, hideT: 0, asT: 0, rageT: 0, dash: null, zip: null, past: [], god: G.time + 2, lastBy: null, lastHow: null });
     this.teleport(x, y, z); this.ang.fill(0); this.av.fill(0);
   }
 
   // ---------- control, once per physics step ----------
   step(dt) {
-    const I = this.inp, t = G.time, s = this.st, v = this.vel;
+    const t = G.time, s = this.st, v = this.vel, held = s.dance > t || s.stop > t, odd = s.dizzy > t ? -1 : 1, I = held || odd < 0 ? { ...this.inp, x: held ? 0 : (this.inp.x || 0) * odd, z: held ? 0 : (this.inp.z || 0) * odd, ...(held && { jump: false, slam: false, sprint: false }) } : this.inp;   // dizzy: left is right
     if (!this.dead) {
       if (s.burn > t) { this.hurt(dt * 8, null, 'fire'); if (Math.random() < .5) G.fx.fire(this.pos.x + rand(-.3, .3), this.pos.y + rand(-.6, .7), this.pos.z + rand(-.3, .3), v.x * .6, 3, v.z * .6, .7); }
       if (s.poison > t) { this.hurt(dt * 5, null, 'poison'); if (Math.random() < .2) G.fx.magic(this.pos.x, this.pos.y, this.pos.z, 1, 0x8be02a, 1); }
@@ -166,8 +177,8 @@ export class Actor {
     const p = this.body.translation(); this.pos.set(p.x, p.y, p.z);
     const was = this.grounded, gh = v.y < 5 && t > this.jumpT ? W.w.castShape({ x: p.x, y: p.y - .4, z: p.z }, ID, { x: 0, y: -1, z: 0 }, FOOT, 0, .34, true, undefined, G_FOOT, this.col) : null;
     this.grounded = !!gh; this.airT = gh ? 0 : this.airT + dt;
-    const stuck = s.glue > t, slick = s.slick > t, my = Math.hypot(I.x || 0, I.z || 0) > .1;
-    const fast = (1 + this.mods.speed) * (s.rush > t ? 1.5 : 1) * (s.slow > t ? .45 : 1) * (stuck ? .22 : 1);
+    const stuck = s.glue > t || s.heavy > t || s.float > t, slick = s.slick > t, my = Math.hypot(I.x || 0, I.z || 0) > .1;
+    const fast = (1 + this.mods.speed) * (s.rush > t ? 1.5 : 1) * (s.slow > t ? .45 : 1) * (s.glue > t ? .22 : s.heavy > t ? .5 : 1);
     let jet = false, boost = false;
     if (I.jump && !this.jHeld) {
       if (this.grounded && !stuck) { v.y = 10.5 * (1 + this.mods.jump); this.jumpT = t + .16; this.grounded = false; this.jetAt = t + .2; G.sfx('jump', p); } else this.jetAt = t;
@@ -191,7 +202,9 @@ export class Actor {
     } else if (my) {
       const sp = 12 * fast, d = v.x * I.x + v.z * I.z, a = 26 * dt, k = Math.exp(-.12 * dt); if (d < sp) { v.x += I.x * a; v.z += I.z * a; } v.x *= k; v.z *= k;
     }
-    if (!jet && !this.slam && v.y < -11 && (this.mods.glide || T[this.held]?.glide)) v.y = lerp(v.y, -11, 5 * dt);
+    const glide = s.glide > t ? -5 : this.mods.glide || T[this.held]?.glide ? -11 : 0; if (glide && !jet && !this.slam && !(s.heavy > t) && v.y < glide) v.y = lerp(v.y, glide, 5 * dt);
+    if (s.hover > t || s.float > t) { v.y = lerp(v.y, s.float > t ? 4.5 : 13, 6 * dt); this.slam = false; this.noCrash = t + .1; if (s.float > t) { v.x *= .97; v.z *= .97; } if (Math.random() < .4) G.fx.magic(p.x, p.y - .8, p.z, 1, 0xbfd8ff, 2); } if (s.heavy > t) v.y -= 55 * dt; if (s.stop > t) { v.x *= .7; v.z *= .7; if (v.y > 0) v.y = 0; }
+    if (s.dance > t) { if (!this.emote) this.emote = 2; this.danced = true; } else if (this.danced) { this.danced = false; this.emote = 0; }
     if (I.slam && !this.grounded && !this.slam && this.airT > .25) { this.slam = true; v.x *= .35; v.z *= .35; v.y = Math.min(v.y, -34); }
     if (jet) this.slam = false; if (this.slam) v.y -= 75 * dt;
     if (this.slam && this.grounded && !was) { this.slam = false; v.y = 0; G.combat.slam(this, p); this.noCrash = t + .2; }
@@ -253,7 +266,7 @@ export class Actor {
     if (this.sim) return; for (let i = 1; i < 14; i++) if (typeof s[i] !== 'number' || !isFinite(s[i])) return;
     const n = this.net, f = s[9]; if (hyp(n.p.x - s[1], n.p.y - s[2], n.p.z - s[3]) > 25) { this.pos.set(s[1], s[2], s[3]); this.body.setTranslation(this.pos, true); }
     n.p.set(s[1], s[2], s[3]); n.v.set(s[4], s[5], s[6]); this.yawT = s[7]; this.pitch = s[8]; if (s[10] < this.hp - 3) this.flash = 1; this.hp = s[10]; this.held = T[s[11]] ? s[11] : -1;
-    if (s[12] !== this.emote) { this.emote = s[12]; this.emT = 0; } if (s[13] !== this.swn) { this.swn = s[13]; this.swing = 1; this.hideT = 0; G.sfx('swing', this.pos); }
+    if (s[12] !== this.emote) { this.emote = s[12]; this.emT = 0; } if (s[13] !== this.swn) { this.swn = s[13]; this.swing = 1; if (!(G.time - this.hideAt < .6)) this.hideT = this.asT = 0; if (styleOf(T[this.held]).shoot) { const c = Math.cos(s[8]); G.combat.shoot(this, { x: Math.sin(s[7]) * c, y: Math.sin(s[8]), z: Math.cos(s[7]) * c }); } else G.sfx('swing', this.pos); }
     this.grounded = !!(f & 1); this.jet = !!(f & 2); this.boost = !!(f & 4); this.run = !!(f & 32); this.slam = !!(f & 64);
     const dead = !!(f & 16); if (dead && !this.dead) this.deathFx(); this.dead = dead;
     if (f & 8 && !this.rag) { this.rag = new Ragdoll(this, n.v); this.body.setEnabled(false); } else if (!(f & 8) && this.rag) { this.rise(); this.pos.copy(n.p); }
@@ -291,13 +304,17 @@ export class Actor {
           A(3, -1 + fl * 4 * w, 0, 1.5 + f2 * 3); A(5, -1 - fl * 4 * w, 0, -1.5 + fl * 3); A(4, -.5 + fl * 2); A(6, -.5 + f2 * 2); A(7, -.5 + fl * 3 * w, 0, .15); A(8, .8); A(9, .1 + f2 * 3 * w, 0, -.15); A(10, .9); lean = clamp(fwd * .015, -.3, .4);
         }
       }
-      if (this.held >= 0 && !this.boost) { A(5, -.75, 0, -.12); A(6, -.75); }
+      const ho = styleOf(T[this.held]);
+      if (this.held >= 0 && !this.boost) { A(5, -.75, 0, -.12); A(6, -.75); if (ho.shoot) { const up = -1.5 - this.pitch - lean; A(5, up, 0, ho.hold ? -.1 : .08); A(6, -.06); if (!ho.hold) { A(3, up + .15, 0, -.5); A(4, -.35); } } }
+      if (this.rideT > t) { A(7, -1.35, 0, .3); A(8, 1.5); A(9, -1.35, 0, -.3); A(10, 1.5); A(3, -1.1, 0, -.1); A(4, -.4); A(5, -1.1, 0, .1); A(6, -.4); lean = .15; roll = 0; }
       g[6] += clamp(-this.pitch * .7 - lean * .75, -1, .7);
       if (this.swing > 0) {
         const st = styleOf(T[this.held]), jab = st === STYLE.jab; this.swing = Math.max(0, this.swing - dt * (jab ? 4.6 : st === STYLE.smash ? 2.7 : 3.4)); const k = 1 - this.swing, back = Math.min(1, k / .25), go = clamp((k - .25) / .25, 0, 1);
         const arm = (x, e, tw) => { A(5, x, 0, -.1); A(6, e); this.ang[15] = x; this.ang[18] = e; this.ang[4] = tw; this.av[15] = this.av[18] = this.av[4] = 0; };
-        if (st === STYLE.slash || st === STYLE.bash) arm(-1.35, -.25, lerp(-1.25 * back, 1.1, go) * (k > .7 ? (1 - k) / .3 : 1));   // sweep from side to side
+        if (st === STYLE.slash || st === STYLE.bash || st === STYLE.lash) arm(-1.35, -.25, lerp(-1.25 * back, 1.1, go) * (k > .7 ? (1 - k) / .3 : 1));   // sweep from side to side
         else if (st === STYLE.stab) arm(lerp(.9 * back, -.75, go), lerp(-.8 * back, .55, go), lerp(-.6 * back, .7, go));
+        else if (st.shoot) { this.ang[15] -= this.swing > .8 ? dt * 9 : 0; }   // recoil
+        else if (st === STYLE.saw) arm(-1.45 + Math.sin(t * 70) * .05, -.15, Math.sin(t * 9) * .25);
         else if (jab) arm(lerp(-.3, -1.5, go), lerp(-1.9 * back, -.05, go), lerp(-.45 * back, .65, go));
         else { const u = k < .3 ? lerp(-.8, -2.9, k / .3) : lerp(-2.9, -.1, Math.min(1, (k - .3) / .28));
           A(5, u, 0, -.1); this.ang[15] = u; this.av[15] = 0; A(6, k < .3 ? -1.1 : -.1); this.ang[4] = k < .3 ? -.5 * k / .3 : lerp(-.5, .6, Math.min(1, (k - .3) / .3)); }
@@ -318,42 +335,50 @@ export class Actor {
     }
   }
   draw(dt, f) {
-    const p = this.pos;
+    const p = this.pos, fp = this === G.me && G.player.fpv, box = this.asT > G.time && !this.dead;
     if (this.rag) this.rag.b.forEach((b, i) => { const t = b.translation(), q = b.rotation(); this.wp[i].set(t.x, t.y, t.z); this.wq[i].set(q.x, q.y, q.z, q.w); });
     else { this.pose(dt); if (this.blend > 0) { this.blend = Math.max(0, this.blend - dt * 2.2); const k = this.blend * this.blend * (3 - 2 * this.blend); for (let i = 0; i < 11; i++) { this.wp[i].lerp(this.bp[i], k); this.wq[i].slerp(this.bq[i], k); } } }
-    const d = hyp(p.x - f.x, p.y - f.y, p.z - f.z), tg = this.tag, gone = this.hideT > G.time && !this.dead; tg.visible = this !== G.me && d < 130 && !this.dead && !this.idle && !gone;
+    const d = hyp(p.x - f.x, p.y - f.y, p.z - f.z), tg = this.tag, gone = this.hideT > G.time && !this.dead; tg.visible = this !== G.me && d < 130 && !this.dead && !this.idle && !gone && !box;
     if (tg.visible) { if (Math.abs(this.hp - this.tagHp) > 2) this.drawTag(); const s = clamp(d * .085, 1.5, 7); tg.scale.set(s, s * .375, 1); tg.position.set(p.x, this.wp[2].y + .42 + s * .16, p.z); tg.material.opacity = clamp((130 - d) / 40, 0, 1); }
     if (this.say && G.time > this.sayT) { this.say = null; this.drawTag(); }
     if (this.idle || d > 320 || used >= MAXA) return; if (gone && this !== G.me) { if (Math.random() < .12) G.fx.magic(p.x, p.y, p.z, 1, 0xcfe8ff, .6); return; }
-    const o = used++ * PER; this.flash = Math.max(0, this.flash - dt * 4); col.set(this.color); if (this.st.slow > G.time) col.lerp(dark.set(0x8fdcff), .6); if (gone) col.lerp(dark.set(0x7fe8ff), .8); if (this.flash) col.lerp(dark.set(0xff2a14), this.flash * .75); dark.copy(col).multiplyScalar(.55);
-    for (let i = 0; i < 11; i++) { m4.compose(this.wp[i], this.wq[i], PARTS[i].sv); mesh.setMatrixAt(o + i, m4); mesh.setColorAt(o + i, col); }
-    for (let i = 0; i < DECO.length; i++) { const e = DECO[i], k = e[0]; a1.copy(e[2]).applyQuaternion(this.wq[k]).add(this.wp[k]); m4.compose(a1, this.wq[k], e[1]); mesh.setMatrixAt(o + 11 + i, m4); mesh.setColorAt(o + 11 + i, e[3] || dark); }
+    if (box) { const g = GEO[T[this.asTy].g], k = 1.25 / Math.max(g.half.x, g.half.y, g.half.z) / 2 * 1.2; G.render.draw(T[this.asTy].g, m4.compose(a1.set(p.x, p.y - .85 + g.half.y * k + Math.abs(Math.sin(this.phase)) * .05, p.z), q1.setFromEuler(e1.set(0, this.yaw, 0)), a3.setScalar(k)), this.asTy); return; }
+    this.flash = Math.max(0, this.flash - dt * 4); col.set(this.color); if (this.st.slow > G.time) col.lerp(dark.set(0x8fdcff), .6); if (gone) col.lerp(dark.set(0x7fe8ff), .8); if (this.flash) col.lerp(dark.set(0xff2a14), this.flash * .75); dark.copy(col).multiplyScalar(.55);
+    paint(this.wp, this.wq, fp);
     if (this.sim && this.god > G.time && Math.random() < .3) G.fx.magic(p.x, p.y, p.z, 1, 0xfff0c0, 1);
     if (this.shieldT > G.time && d < 150) { if (!(this.shRing > G.time)) { this.shRing = G.time + .16; G.fx.ring(p.x, p.y, p.z, 1.9, 0x8fe8ff, .35, rand(-1, 1), rand(-1, 1), rand(-1, 1)); } }
-    if (this.trailT > G.time && d < 150) for (let i = 0; i < 3; i++) G.fx.fire(p.x + rand(-.3, .3), p.y + rand(-.7, .8), p.z + rand(-.3, .3), this.vel.x * .2, 0, this.vel.z * .2, .7, this.trailC, .35, 1.8);
-    if (d < 150 && !gone) this.drawGear();
+    if (this.trailT > G.time && d < 150 && !fp) for (let i = 0; i < 3; i++) G.fx.fire(p.x + rand(-.3, .3), p.y + rand(-.7, .8), p.z + rand(-.3, .3), this.vel.x * .2, 0, this.vel.z * .2, .7, this.trailC, .35, 1.8);
+    if (d < 150 && !gone) { if (this.held >= 0 && !this.dead && !fp) this.drawHeld(); drawWorn(this, fp); } if (this.rageT > G.time && !fp && Math.random() < .5) G.fx.fire(p.x + rand(-.3, .3), p.y + rand(-.2, .9), p.z + rand(-.3, .3), 0, 3, 0, .5, 0xff3a1c, .4, 1.8);
     if (this.jet && !this.dead) {
       a3.set(0, -1, 0).applyQuaternion(this.wq[1]); if (this.boost) { const s = hyp(this.vel.x, this.vel.y, this.vel.z) || 1; a3.lerp(a2.copy(this.vel).multiplyScalar(-1 / s), .5).normalize(); }
       for (const n of NOZ) { a1.copy(n).applyQuaternion(this.wq[1]).add(this.wp[1]); G.fx.jet(a1, a3, this.vel, this.boost, dt); }
     }
     if (!this.rag && d < 120 && hyp(this.vel.x, this.vel.y, this.vel.z) > 38) G.fx.streak(p, this.vel);
   }
-  drawGear() {
-    const t = T[this.held];
-    if (t && !this.dead) {
-      const g = GEO[t.g], s = itemScale(t) * (t.k === 'item' ? 1 : .8), q = q1.copy(this.wq[6]).multiply(QX); a1.set(0, -.2, 0).applyQuaternion(this.wq[6]).add(this.wp[6]);
-      a2.set(0, t.cat === 'weapon' ? g.half.y - .12 : g.half.y * (t.k === 'item' ? 1 : .1) * s + .08, 0).applyQuaternion(q).add(a1); G.render.draw(t.g, m4.compose(a2, q, a3.setScalar(s)), this.held);
-    }
-    for (const i of this.worn) {
-      const t = T[i], w = t?.wear; if (!w) continue; const g = GEO[t.g], k = w.slot === 'head' || w.slot === 'face' ? 2 : 1;
-      if (w.slot === 'feet') { for (const k of [8, 10]) { a1.set(0, -.15, .02).applyQuaternion(this.wq[k]).add(this.wp[k]); G.render.draw(t.g, m4.compose(a1, this.wq[k], ONE), i); } continue; }
-      if (w.slot === 'head') a1.set(0, .18 + g.half.y + w.y, 0); else if (w.slot === 'face') a1.set(0, .04, .2); else if (w.slot === 'back') a1.set(0, w.y + .05, -.34); else a1.set(0, .01, 0);
-      a1.applyQuaternion(this.wq[k]).add(this.wp[k]); q1.copy(this.wq[k]); if (w.flip) q1.multiply(q2.setFromEuler(e1.set(Math.PI, 0, 0))); G.render.draw(t.g, m4.compose(a1, q1, ONE), i);
-    }
+  drawHeld() {
+    const i = this.held, t = T[i], g = GEO[t.g], s = itemScale(t) * (t.k === 'item' ? 1 : .8), st = styleOf(t);
+    if (this.rideT > G.time) { const b = t.g === 'broom'; q1.setFromEuler(e1.set(b ? Math.PI / 2 : 0, this.yaw, 0, 'YXZ')); G.render.draw(t.g, m4.compose(a2.set(0, b ? 0 : -.1, b ? .15 : 0).applyQuaternion(q2.setFromEuler(e1.set(0, this.yaw, 0))).add(a1.set(this.pos.x, this.pos.y - .32, this.pos.z)), q1, a3.setScalar(b ? 1.2 : 1.7)), i); return; }   // sitting on it
+    a1.set(0, -.2, 0).applyQuaternion(this.wq[6]).add(this.wp[6]);
+    if (st.shoot && !st.hold) { const q = q1.copy(this.wq[6]).multiply(QZ); a2.set(g.c.x, g.c.y - .02, g.c.z + .16).applyQuaternion(q).add(a1); G.render.draw(t.g, m4.compose(a2, q, ONE), i); return; }   // guns point where the arm points
+    const q = q1.copy(this.wq[6]).multiply(QX); a2.set(0, st.hold ? .05 : t.cat === 'weapon' ? g.half.y - .12 : g.half.y * (t.k === 'item' ? 1 : .1) * s + .08, 0).applyQuaternion(q).add(a1); G.render.draw(t.g, m4.compose(a2, q, a3.setScalar(s)), i);
   }
 }
-export const beginDraw = () => { used = 0; };
-export const endDraw = () => { mesh.count = used * PER; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; };
+function paint(wp, wq, fp) {                                // one person out of boxes, in the colours col and dark
+  let o = used++ * PER; if (fp) veiled = HIDDEN;
+  for (const { k, i, e } of ALL) { if (e) { a1.copy(e[2]).applyQuaternion(wq[k]).add(wp[k]); m4.compose(a1, wq[k], e[1]); mesh.setColorAt(o, e[3] || dark); } else { m4.compose(wp[i], wq[i], PARTS[i].sv); mesh.setColorAt(o, col); } mesh.setMatrixAt(o++, m4); }
+}
+function drawWorn({ worn, wp, wq }, fp) {
+  for (const i of worn) {
+    const t = T[i], w = t?.wear; if (!w || (fp && w.slot !== 'feet')) continue; const g = GEO[t.g], k = w.slot === 'head' || w.slot === 'face' ? 2 : 1;
+    if (w.slot === 'feet') { for (const k of [8, 10]) { a1.set(0, -.15, .02).applyQuaternion(wq[k]).add(wp[k]); G.render.draw(t.g, m4.compose(a1, wq[k], ONE), i); } continue; }
+    if (w.slot === 'hands') { for (const k of [4, 6]) { a1.set(0, -.17, 0).applyQuaternion(wq[k]).add(wp[k]); q1.copy(wq[k]).multiply(QZ); G.render.draw(t.g, m4.compose(a1, q1, ONE), i); } continue; }
+    if (w.slot === 'head') a1.set(0, .18 + g.half.y + w.y, 0); else if (w.slot === 'face') a1.set(0, .04, .2); else if (w.slot === 'back') a1.set(0, w.y + .05, -.34); else a1.set(0, .01, 0);
+    a1.applyQuaternion(wq[k]).add(wp[k]); q1.copy(wq[k]); if (w.flip) q1.multiply(q2.setFromEuler(e1.set(Math.PI, 0, 0))); G.render.draw(t.g, m4.compose(a1, q1, ONE), i);
+  }
+}
+export const drawDecoys = () => { for (const d of G.combat.decoys) if (used < MAXA - 1) { col.set(d.color); dark.copy(col).multiplyScalar(.55); paint(d.wp, d.wq); drawWorn(d); } };
+export const beginDraw = () => { used = veiled = 0; };
+export const endDraw = () => { mesh.count = used * PER - veiled; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; };
 export const makeActor = o => { const a = new Actor(o); G.actors.set(a.id, a); a.refit(); return a; };
 export const dropActor = id => { const a = G.actors.get(id); if (a) { a.free(); G.actors.delete(id); } };
 G.nameOf = id => { for (const a of G.actors.values()) if (a.id === id || a.pid === id) return a.name; return 'Someone'; };

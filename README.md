@@ -2,8 +2,9 @@
 
 Multiplayer ragdoll jetpack chaos in the browser. You are a stack of boxes with a jetpack that is far too strong. Smash through buildings, grab what falls out, and build a base that keeps your loot safe from bots and other players.
 
-- 1,460 items (73 kinds in 20 materials), 225 walls, 75 traps, 200 destructible structures
-- Every kind of item fights differently: special attacks plus slashes, stabs, smashes and jabs
+- 3,460 items (173 kinds in 20 materials), 225 walls, 75 traps, 200 destructible structures
+- Every kind of item has its own ability: the grappling hook pulls you to walls, the wand trades places with someone, the keyboard undoes your last 4 seconds
+- Play in first or third person and switch at any time
 - Every material changes what an item does, and worn items have abilities of their own
 - A shop where you sell loot for coins and buy new things
 - Full ragdolls: crash too hard and you go limp, and the jetpack still works while you do
@@ -36,8 +37,9 @@ Add `?room=anything` to the link for a separate private world.
 | WASD | Move |
 | Space | Jump, hold for the jetpack |
 | Shift | Sprint on the ground, boost in the air |
-| Left click | Hit, build, wear or eat what you hold |
-| R | Special attack of the item you hold (bare hands have one too) |
+| Left click | Use what you hold: hit, shoot, throw a bomb, build, wear or eat |
+| R | Ability of the item you hold (bare hands have one too). The line above your health says what it does |
+| Y | Switch between first and third person |
 | Z | Ability of what you wear: uses the next one that is ready (to choose one, select it in your bar and press R) |
 | Right click | Throw what you hold |
 | E | Pick up, open doors and chests (hold to pick a lock) |
@@ -56,7 +58,7 @@ Add `?room=anything` to the link for a separate private world.
 
 ### On a phone
 
-Left thumb moves (push all the way to sprint), right thumb looks. Dragging on a button also looks around, so you can steer while you hold **Jet** or **Boost**. Tap a slot to hold that item. The blue button is the special attack of what you hold, and **Home** takes you to your chest. Hold **Grab** to vacuum up loot or pick a lock. **Shape** and **Turn** appear when you hold something you can build with. Purple buttons are the abilities of what you wear. iPhone browsers without full screen: tap Share, then **Add to Home Screen**.
+Left thumb moves (push all the way to sprint), right thumb looks. Dragging on a button also looks around, so you can steer while you hold **Jet** or **Boost**. Tap a slot to hold that item. The blue button is the ability of what you hold, **Home** takes you to your chest, and **View** switches between first and third person. Hold **Grab** to vacuum up loot or pick a lock. **Shape** and **Turn** appear when you hold something you can build with. Purple buttons are the abilities of what you wear. iPhone browsers without full screen: tap Share, then **Add to Home Screen**.
 
 ## Materials
 
@@ -121,17 +123,20 @@ Without a server this cannot be perfect. Aim bots and seeing through walls canno
 
 | File | What it does |
 | --- | --- |
-| `js/catalog.js` | Every item, wall and trap: shape, stats, rarity |
+| `js/catalog.js`, `js/objects.js` | Every item, wall and trap: shape, stats, rarity |
+| `js/abilities.js` | The ability of every item, one line each |
 | `js/structures.js` | The 200 buildings |
 | `js/world.js` | Building pieces, loose items, destruction, saving |
 | `js/actor.js` | Movement, crashing, ragdolls, animation |
-| `js/moves.js` | Swing style and special attack of every item |
+| `js/moves.js` | How every item swings or shoots |
+| `js/powers.js` | Makes the abilities work |
 | `js/shop.js` | Prices and offers |
-| `js/combat.js` | Hitting, special attacks, throwing, explosions, traps |
+| `js/combat.js` | Hitting, throwing, explosions, traps |
 | `js/bots.js` | Bot behavior |
 | `js/net.js` | Connections, referee, votes, syncing |
 | `js/guard.js` | Anti-cheat checks |
 | `js/player.js` | Input, camera, inventory, building |
+| `js/view.js` | Hands and held item in first person |
 | `js/touch.js` | Phone controls |
 | `js/render.js`, `js/fx.js` | Graphics and particles |
 

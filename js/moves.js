@@ -1,6 +1,8 @@
-// How every item fights: a swing style for normal hits, and one special attack of its own.
-// Both the attacker (combat.js) and the anti-cheat (guard.js) read their limits from here.
+// How every item is used: what a click does (swing or shoot), and the limits of its ability (abilities.js).
+// Both the attacker (combat.js, powers.js) and the anti-cheat (guard.js) read their limits from here.
+import { ABILITIES } from './abilities.js';
 
+// ---------- a click ----------
 // d: damage x, cd: time between hits x, reach: metres, c: how wide (cosine), n: how many people one swing can hit, kn: push x
 export const STYLE = {
   slash: { n: 3, d: 1, cd: 1, reach: 3.5, c: .05, kn: 1, say: 'wide slash' },
@@ -8,93 +10,48 @@ export const STYLE = {
   smash: { n: 1, d: 1.25, cd: 1.5, reach: 3.2, c: .35, kn: 1.2, splash: 2.6, say: 'heavy smash' },
   bash: { n: 2, d: 1, cd: 1.15, reach: 3.2, c: .3, kn: 1.5, say: 'knockback' },
   jab: { n: 1, d: .8, cd: .65, reach: 2.8, c: .4, kn: .7, say: 'fast jabs' },
+  lash: { n: 2, d: .85, cd: 1.2, reach: 7, c: .86, kn: .6, say: 'very long lash' },
+  saw: { n: 2, d: .42, cd: .65, reach: 3.3, c: .5, kn: .25, say: 'saws without stopping' },
 };
-const style = { sword: 'slash', axe: 'slash', scythe: 'slash', star: 'slash', spear: 'stab', pyramid: 'stab', gem: 'stab', hammer: 'smash', mace: 'smash', pickaxe: 'smash', anvil: 'smash', tv: 'smash', cube: 'smash', cylinder: 'smash', hex: 'smash', bat: 'bash', pan: 'bash', guitar: 'bash', fish: 'bash', chair: 'bash',
-  katana: 'slash', trident: 'stab', flail: 'smash', boomerang: 'slash', shovel: 'smash', umbrella: 'bash', keyboard: 'bash', disc: 'slash', stairs: 'smash', dome: 'smash', cross: 'slash', heart: 'bash', tire: 'bash', cactus: 'bash', gnome: 'smash', trophy: 'smash', melon: 'smash' };
-export const styleOf = t => STYLE[t ? style[t.g] || (t.k === 'item' ? 'jab' : 'smash') : 'jab'];
+const OF = {
+  slash: 'sword axe scythe star katana boomerang disc cross moon lasersword hockey machete halberd cleaver', stab: 'spear pyramid gem trident bolt pointer rapier cue baguette plunger',
+  smash: 'hammer mace pickaxe anvil tv cube cylinder hex flail shovel stairs dome gnome trophy melon gate wedge dice tetro club jackhammer anchor stopsign boombox magnet toolbox extinguisher',
+  bash: 'bat pan guitar fish chair umbrella keyboard heart tire cactus capsule egg cloud broom mop racket golf crowbar rollpin bone torch vacuum clock box cart mannequin toaster', jab: 'nunchucks', lash: 'whip rod grapple', saw: 'chainsaw',
+};
+const style = {}; for (const k in OF) for (const g of OF[k].split(' ')) style[g] = k;
+// Things that shoot. v: speed, pr: what comes out (objects.js), g: falls like an arrow, fx: what it does to people, spread, snd: sound, size
+const gun = o => ({ n: 1, c: .9, kn: .3, shoot: 1, say: 'click to shoot', snd: 'shot', spread: .012, ...o });
+const SHOOT = {
+  blaster: gun({ d: .5, cd: .9, reach: 46, v: 110, pr: 'laser', snd: 'zap' }),
+  revolver: gun({ d: .75, cd: 1.15, reach: 44, v: 130, pr: 'shell', kn: .6 }),
+  shotgun: gun({ d: .34, cd: 2.2, reach: 17, v: 95, pr: 'shell', n: 4, spread: .1, kn: .7, say: 'click for a spread of shots' }),
+  railgun: gun({ d: 1.15, cd: 2.8, reach: 60, v: 240, pr: 'laser', kn: 1, snd: 'zap', spread: 0, say: 'slow, strong, very long shots' }),
+  bow: gun({ d: 1, cd: 1.9, reach: 50, v: 68, pr: 'arrow', g: 9, snd: 'throw', hold: 'up', say: 'click to shoot arrows' }),
+  crossbow: gun({ d: 1.2, cd: 2.5, reach: 54, v: 96, pr: 'arrow', g: 4, kn: .8, snd: 'throw', say: 'slow, heavy arrows' }),
+  slingshot: gun({ d: .85, cd: 1.2, reach: 36, v: 54, pr: 'rock', g: 14, snd: 'throw', hold: 'up', say: 'click to fling stones' }),
+  watergun: gun({ d: .3, cd: .7, reach: 16, v: 34, pr: 'drop', g: 10, kn: 1.1, spread: .05, snd: 'splash', say: 'a jet that pushes people' }),
+  flamegun: gun({ d: .3, cd: .65, reach: 9, v: 22, pr: 'flame', fx: 'burn', spread: .09, snd: 'fire', say: 'sprays fire' }),
+  nailgun: gun({ d: .42, cd: .65, reach: 28, v: 90, pr: 'nail', spread: .03, say: 'very fast nails' }),
+  bubblegun: gun({ d: .5, cd: .7, reach: 20, v: 15, pr: 'bubble', spread: .12, kn: .5, snd: 'pop', size: .6, say: 'slow, stinging bubbles' }),
+  freezeray: gun({ d: .4, cd: .8, reach: 24, v: 70, pr: 'snow', fx: 'slow', size: .7, snd: 'zap', say: 'chills what it hits' }),
+  bazooka: gun({ d: 1, cd: 3.4, reach: 56, v: 42, pr: 'missile', kn: 2, snd: 'fire', say: 'slow rockets' }),
+  wand: gun({ d: .7, cd: 1, reach: 26, v: 40, pr: 'spark', snd: 'magic', hold: 'up', say: 'click to shoot sparks' }),
+  staff: gun({ d: .8, cd: 1.3, reach: 32, v: 80, pr: 'spark', fx: 'shock', snd: 'zap', hold: 'up', say: 'shocking sparks' }),
+};
+for (const g in SHOOT) Object.assign(SHOOT[g], { r: SHOOT[g].reach, up: 2, rag: 0, wall: .5, m: SHOOT[g].d, max: SHOOT[g].n, gun: 1 });
+export const styleOf = t => t ? SHOOT[t.g] || STYLE[style[t.g] || (t.k === 'item' ? 'jab' : 'smash')] : STYLE.jab;
 
-// Special attacks: [name, kind, cooldown, damage x, options]
-// kinds: dash (charge forward), spin (all around you), cone (everything in front), wave (runs along the ground),
-//        beam (instant line), shot (flying copies of the item), throw (a much harder throw),
-//        self (helps you: leap: upward speed, guard: seconds nearly unhurt, hide: seconds invisible)
-// r: range, kn: push, up: lift, rag: seconds limp, wall: damage x against walls, fx: status effect, n: number of shots
-const S = {
-  fists: ['Uppercut', 'cone', 3, 1.8, { r: 3.2, c: .3, kn: 6, up: 20, rag: 1 }],
-  cube: ['Block Shot', 'shot', 4, 1.6, { r: 34, v: 46, kn: 16 }],
-  sphere: ['Bowling', 'wave', 5, 1.6, { r: 20, kn: 18, up: 9, rag: 1.2 }],
-  pyramid: ['Spike Row', 'wave', 5, 1.5, { r: 15, kn: 3, up: 19 }],
-  cylinder: ['Steam Roller', 'dash', 5, 1.5, { r: 2.4, v: 40, kn: 20, up: 6, rag: 1 }],
-  ring: ['Ring Toss', 'shot', 4.5, 1.6, { r: 26, v: 40, kn: -20, up: 7 }],
-  hex: ['Hex Burst', 'shot', 5, .9, { r: 16, v: 36, n: 6, fan: 6.283, kn: 12 }],
-  star: ['Star Storm', 'shot', 4.5, .5, { r: 28, v: 52, n: 5, fan: .5, kn: 5 }],
-  gem: ['Prism Beam', 'beam', 5, 1.5, { r: 28, kn: 8 }],
-  sword: ['Dash Slash', 'dash', 4.5, 1.2, { r: 2.6, v: 44, kn: 10, up: 6 }],
-  hammer: ['Quake', 'wave', 7, 1.1, { r: 17, w: 3, kn: 8, up: 17, rag: 1.2, wall: 1.6 }],
-  axe: ['Whirlwind', 'spin', 5.5, 1, { r: 4.6, kn: 14, up: 6 }],
-  bat: ['Home Run', 'cone', 5, 1.2, { r: 3.8, c: .2, kn: 46, up: 18, rag: 1.6 }],
-  spear: ['Skewer', 'beam', 5, 1.2, { r: 12, kn: 14, pierce: 1 }],
-  mace: ['Skull Crack', 'cone', 6, 1.3, { r: 3.6, c: .4, kn: 4, up: 4, rag: 2 }],
-  pan: ['Gong', 'spin', 6, .7, { r: 7, kn: 12, up: 5, rag: 1.7 }],
-  wrench: ['Bolt Spray', 'shot', 4.5, .28, { r: 24, v: 56, n: 6, fan: .35, kn: 3 }],
-  pickaxe: ['Drill', 'dash', 5.5, 1.1, { r: 2.2, v: 34, kn: 8, up: 4, wall: 4 }],
-  scythe: ['Reap', 'spin', 6, .9, { r: 6.5, kn: -16, up: 4, heal: 12 }],
-  guitar: ['Power Chord', 'cone', 6, .9, { r: 14, c: .72, kn: 22, up: 8, rag: .8 }],
-  fish: ['Tidal Slap', 'cone', 5, 1.1, { r: 7, c: .4, kn: 34, up: 10, fx: 'slow' }],
-  tophat: ['Card Trick', 'shot', 4.5, .8, { r: 26, v: 54, n: 7, fan: .7, kn: 3 }],
-  crown: ['Royal Order', 'spin', 7, 2, { r: 8, kn: 26, up: 8, rag: .8 }],
-  helmet: ['Headbutt', 'dash', 4.5, 1.8, { r: 2.2, v: 40, kn: 20, up: 6, rag: 1.4, wall: 2 }],
-  cone: ['Full Stop', 'cone', 5, 1.5, { r: 10, c: .6, kn: 0, up: 0, fx: 'slow' }],
-  halo: ['Holy Light', 'beam', 5, 3, { r: 26, kn: 4, up: 8 }],
-  horns: ['Bull Charge', 'dash', 5, 1.8, { r: 2.6, v: 50, kn: 28, up: 12, rag: 1.4, wall: 2 }],
-  bucket: ['Splash', 'cone', 5, 1.5, { r: 8, c: .5, kn: 18, up: 4, fx: 'slow' }],
-  shades: ['Laser Stare', 'beam', 4.5, 4, { r: 30, kn: 2, fx: 'burn' }],
-  wings: ['Gust', 'cone', 5, .8, { r: 15, c: .6, kn: 44, up: 14 }],
-  booster: ['Blast Off', 'dash', 6, 1.8, { r: 2.6, v: 64, kn: 26, up: 12, rag: 1.2, fx: 'burn' }],
-  vest: ['Body Check', 'dash', 4.5, 1.8, { r: 2.4, v: 38, kn: 30, up: 8, rag: 1.4 }],
-  bomb: ['Long Throw', 'throw', 3, 1, { r: 60 }],
-  grenade: ['Fast Pitch', 'throw', 2.5, 1, { r: 60 }],
-  dynamite: ['Big Heave', 'throw', 3.5, 1, { r: 60 }],
-  rocket: ['Full Thrust', 'throw', 3, 1, { r: 80 }],
-  medkit: ['Defib Shock', 'cone', 6, 2.2, { r: 3.6, c: .4, kn: 12, up: 8, rag: 1.8, zap: 1 }],
-  burger: ['Food Fight', 'shot', 4.5, 1.1, { r: 22, v: 40, n: 4, fan: .4, kn: 5 }],
-  apple: ['Fast Ball', 'shot', 3.5, 3.2, { r: 45, v: 78, kn: 14 }],
-  soda: ['Fizz Jet', 'cone', 5, 1.6, { r: 10, c: .7, kn: 26, up: 8, self: -24 }],
-  chair: ['Bar Fight', 'spin', 5, 1.2, { r: 4.2, kn: 18, up: 8, rag: .8 }],
-  tv: ['Static Shock', 'beam', 6, 1, { r: 20, kn: 6, rag: 1.5, zap: 1 }],
-  anvil: ['Shockwave', 'spin', 7, .8, { r: 7.5, kn: 14, up: 18, rag: 1.2, wall: 1.5 }],
-  duck: ['Mega Squeak', 'spin', 5, 1.8, { r: 8, kn: 22, up: 22 }],
-  dome: ['Bubble', 'self', 10, 0, { guard: 2.5 }],
-  cross: ['Crossfire', 'shot', 5, 1, { r: 24, v: 44, n: 4, fan: 6.283, kn: 12 }],
-  heart: ['Heartbreaker', 'spin', 7, 1, { r: 6, kn: -12, up: 5, heal: 15 }],
-  disc: ['Frisbee', 'shot', 3.5, 1.7, { r: 40, v: 60, kn: 14, back: 1 }],
-  stairs: ['Step Up', 'wave', 5, 1.4, { r: 14, kn: 4, up: 20 }],
-  katana: ['Quick Draw', 'dash', 3.8, 1.2, { r: 2.6, v: 58, kn: 5, up: 4 }],
-  trident: ['Sea Spikes', 'shot', 5, .6, { r: 32, v: 60, n: 3, fan: .25, kn: 8, fx: 'slow' }],
-  flail: ['Wrecking Ball', 'spin', 6, 1, { r: 6, kn: 24, up: 8, rag: 1, wall: 1.6 }],
-  boomerang: ['Round Trip', 'shot', 3.5, 1.2, { r: 44, v: 48, kn: 10, back: 1 }],
-  shovel: ['Landslide', 'wave', 5, 1.2, { r: 15, kn: 12, up: 14, rag: .8 }],
-  umbrella: ['Gale', 'cone', 5, .9, { r: 13, c: .6, kn: 40, up: 12 }],
-  blaster: ['Rapid Fire', 'shot', 2.4, .36, { r: 46, v: 90, n: 5, fan: .12, kn: 2, up: 2 }],
-  keyboard: ['Caps Lock', 'spin', 5, .9, { r: 6, kn: 8, up: 6, rag: 1.4 }],
-  propeller: ['Lift Off', 'self', 5, 0, { leap: 32 }],
-  wizard: ['Fireball', 'shot', 4.5, 3.6, { r: 42, v: 44, kn: 18, up: 8, rag: .8, fx: 'burn' }],
-  mask: ['Vanish', 'self', 14, 0, { hide: 5 }],
-  shell: ['Shell Up', 'self', 12, 0, { guard: 3.5 }],
-  cape: ['Swoop', 'dash', 4, 3, { r: 2.4, v: 56, kn: 16, up: 6 }],
-  boots: ['Moon Jump', 'self', 5, 0, { leap: 42 }],
-  freezer: ['Long Throw', 'throw', 3, 1, { r: 60 }],
-  void: ['Long Throw', 'throw', 4, 1, { r: 60 }],
-  molotov: ['Fast Pitch', 'throw', 2.5, 1, { r: 60 }],
-  pizza: ['Slice Storm', 'shot', 4.5, .9, { r: 24, v: 44, n: 6, fan: .6, kn: 4 }],
-  donut: ['Donut Roll', 'wave', 4.5, 3, { r: 18, kn: 12, up: 8 }],
-  coffee: ['Hot Spill', 'cone', 5, 1.6, { r: 8, c: .6, kn: 10, up: 5, fx: 'burn' }],
-  melon: ['Melon Cannon', 'shot', 4.5, 2, { r: 36, v: 56, kn: 22, up: 8, rag: 1 }],
-  tire: ['Burnout', 'dash', 5, 1.5, { r: 2.4, v: 48, kn: 24, up: 8, rag: 1 }],
-  cactus: ['Needle Burst', 'shot', 5, .7, { r: 14, v: 46, n: 10, fan: 6.283, kn: 4 }],
-  gnome: ['Gnome Rage', 'spin', 5, 1.3, { r: 5, kn: 14, up: 12, rag: .8 }],
-  trophy: ['Show Off', 'cone', 6, 1.2, { r: 10, c: .5, kn: 14, up: 8, rag: 1.2 }],
-};
-const SPEC = {};
-for (const g in S) { const [name, k, cd, m, o] = S[g]; SPEC[g] = { name, k, cd, m, up: 5, rag: 0, kn: 10, wall: 1, n: 1, ...o }; }
-export const waitOf = (a, t) => specOf(t).cd * (t?.cool || 1) * (1 - (a.mods.cool || 0));   // seconds until it is ready again
+// ---------- abilities ----------
+export const SPEC = {};
+for (const g in ABILITIES) {
+  const [name, k, cd, m, o, say] = ABILITIES[g], s = SPEC[g] = { name, k, cd, m, say, up: 5, rag: 0, kn: 10, wall: 1, n: 1, gap: 0, r: 0, ...o };
+  if (s.last) s.tick = s.tick || .5; const ticks = s.last ? Math.ceil(s.last / s.tick) + 1 : 0;
+  // most hits one person can take from it, how long it can still hit, and how far away: what the anti-cheat allows
+  s.max = s.max || (k === 'zone' ? ticks : k === 'shot' ? s.n * (s.back ? 2 : 1) + (s.split || 0) + ticks : k === 'dash' ? 1 + (s.end ? 1 : 0) + ticks : k === 'beam' ? s.n : s.n);
+  s.life = 2.5 + s.n * s.gap + (s.last || 0) + (s.time || 0) + (k === 'shot' ? s.r / s.v * (s.back ? 2 : 1) + (s.split ? 1.5 : 0) : 0);
+  s.far = s.r + (s.rad || 0) + (s.spot || 0) + (s.pop || 0) + (s.end || 0) + (s.chain || 0) * 10 + (s.split ? 14 : 0) + (k === 'dash' ? s.v * (s.time || .42) : 0);
+}
 export const specOf = t => !t ? SPEC.fists : t.k === 'item' ? SPEC[t.g] : null;
+export const waitOf = (a, t) => specOf(t).cd * (t?.cool || 1) * (1 - (a.mods.cool || 0));   // seconds until it is ready again
+export const FIST = a => 13 + (a.mods.punch || 0), RAGE = 1.4;
+export const FXNAME = { slow: 'frozen', burn: 'burning', poison: 'poisoned', rust: 'armor down', shock: 'no jetpack', sticky: 'glued', blind: 'blinded', dizzy: 'dizzy', dance: 'dancing', disarm: 'disarmed', float: 'floating', heavy: 'too heavy', slip: 'slipped', stop: 'stopped' };

@@ -38,8 +38,8 @@
       <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd></div>
       <div><dt><kbd>Space</kbd></dt><dd>Jump, hold to jet</dd></div>
       <div><dt><kbd>Shift</kbd></dt><dd>Sprint, boost in the air</dd></div>
-      <div><dt><kbd>Click</kbd></dt><dd>Hit, build, wear, eat</dd></div>
-      <div><dt><kbd>R</kbd></dt><dd>Special attack of that item</dd></div>
+      <div><dt><kbd>Click</kbd></dt><dd>Hit, shoot, throw bombs, build, wear, eat</dd></div>
+      <div><dt><kbd>R</kbd></dt><dd>Ability of what you hold</dd></div>
       <div><dt><kbd>Z</kbd></dt><dd>Ability of what you wear</dd></div>
       <div><dt><kbd>Right click</kbd></dt><dd>Throw what you hold</dd></div>
       <div><dt><kbd>E</kbd></dt><dd>Pick up, open, steal</dd></div>
@@ -48,11 +48,13 @@
       <div><dt><kbd>H</kbd> <kbd>N</kbd></dt><dd>Teleport to chest, shop</dd></div>
       <div><dt><kbd>C</kbd> <kbd>G</kbd></dt><dd>Ground slam, go limp</dd></div>
       <div><dt><kbd>V</kbd> <kbd>T</kbd></dt><dd>Emotes, chat</dd></div>
+      <div><dt><kbd>Y</kbd></dt><dd>First or third person</dd></div>
       <div><dt><kbd>P</kbd></dt><dd>Full screen</dd></div>
     </dl>
   </section>
 </main>
 
+<div id="blind"></div>
 <div id="hud">
   <div id="cross"></div>
   <div id="hint" hidden><kbd id="hintK"></kbd><span id="hintS"></span><i id="hintP"></i></div>
@@ -62,7 +64,8 @@
   <div id="gains"></div>
   <div id="chat"><div id="log"></div><input id="chatIn" maxlength="120" placeholder="Say something, Enter to send" aria-label="Chat message" hidden></div>
   <div id="dock">
-    <div id="sel"><b id="itName"></b><span id="itInfo"></span></div>
+    <div id="sel"><b id="itName"></b><span id="itInfo"></span><em id="itSkill"></em></div>
+    <div id="fx"></div>
     <div id="gears"></div>
     <div id="vitals">
       <div class="meter health"><i id="hp"></i><span id="hpN">100</span></div>
@@ -77,7 +80,7 @@
 
 <div id="pad" aria-label="Touch controls">
   <div id="stick"><i></i></div>
-  <div id="tops"><button type="button" data-act="home" hidden>Home</button><button type="button" data-act="shop">Shop</button><button type="button" data-act="chat">Chat</button><button type="button" data-act="emotes">Emote</button><button type="button" data-act="menu">Menu</button></div>
+  <div id="tops"><button type="button" data-act="home" hidden>Home</button><button type="button" data-act="shop">Shop</button><button type="button" data-act="chat">Chat</button><button type="button" data-act="emotes">Emote</button><button type="button" data-act="view">View</button><button type="button" data-act="menu">Menu</button></div>
   <div id="ctx"><button type="button" data-act="back" hidden>Take back</button><button type="button" data-act="turn" hidden>Turn</button><button type="button" data-act="shape" hidden>Shape</button></div>
   <div id="acts">
     <button type="button" data-act="jet">Jet</button>
@@ -88,7 +91,7 @@
     <button type="button" data-act="grab">Grab</button>
     <button type="button" data-act="slam">Slam</button>
     <button type="button" data-act="limp">Limp</button>
-    <div id="gearPad"><button type="button" data-act="gear0" hidden><span></span></button><button type="button" data-act="gear1" hidden><span></span></button><button type="button" data-act="gear2" hidden><span></span></button><button type="button" data-act="gear3" hidden><span></span></button><button type="button" data-act="gear4" hidden><span></span></button></div>
+    <div id="gearPad"><button type="button" data-act="gear0" hidden><span></span></button><button type="button" data-act="gear1" hidden><span></span></button><button type="button" data-act="gear2" hidden><span></span></button><button type="button" data-act="gear3" hidden><span></span></button><button type="button" data-act="gear4" hidden><span></span></button><button type="button" data-act="gear5" hidden><span></span></button></div>
   </div>
 </div>
 
@@ -114,6 +117,7 @@
   <label>Volume <input type="range" min="0" max="1" step="0.05" data-set="volume"></label>
   <label class="onlytouch">Look speed <input type="range" min="0.3" max="2.5" step="0.1" data-set="touch"></label>
   <label class="nottouch">Mouse speed <input type="range" min="0.2" max="3" step="0.1" data-set="sens"></label>
+  <label>First person <span class="nottouch">(Y)</span> <input type="checkbox" data-set="first"></label>
   <label>Invert up and down <input type="checkbox" data-set="invert"></label>
   <label>Camera shake <input type="checkbox" data-set="shake"></label>
   <p class="more nottouch"><kbd>X</kbd> take back your own walls &nbsp; <kbd>Q</kbd> drop &nbsp; <kbd>Tab</kbd> inventory &nbsp; <kbd>1</kbd>–<kbd>0</kbd> pick a slot (press twice for the second row)</p>

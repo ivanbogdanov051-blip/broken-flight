@@ -54,6 +54,7 @@ label { font-weight: 600; font-size: 13px; color: var(--dim); }
 #cross.hit::before { animation: hit .22s ease-out; }
 @keyframes hit { from { opacity: 1; transform: rotate(45deg) scale(.6); } to { opacity: 0; transform: rotate(45deg) scale(1.25); } }
 .dmg { position: fixed; z-index: 4; pointer-events: none; font: 900 24px/1 var(--disp); color: #ffe27a; text-shadow: 0 2px 0 #1a1206, 0 0 6px #000; animation: dmg .8s ease-out forwards; }
+.dmg small { display: block; font: 800 13px/1.2 "Segoe UI", sans-serif; color: #fff; text-align: center; }
 @keyframes dmg { 20% { transform: translateY(-18px) scale(1.25); } to { transform: translateY(-54px); opacity: 0; } }
 #hint { position: absolute; left: 50%; top: calc(50% + 44px); transform: translateX(-50%); background: var(--slab); padding: 7px 12px; border-radius: 3px; display: flex; gap: 9px; align-items: center; font-weight: 600; white-space: pre; overflow: hidden; text-shadow: none; }
 #hintP { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--jet); }
@@ -82,7 +83,10 @@ label { font-weight: 600; font-size: 13px; color: var(--dim); }
 #dock { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 20px); }
 #sel { text-align: center; min-height: 42px; }
 #sel b { display: block; font-size: 17px; line-height: 1.2; }
-#sel span { font-size: 13px; }
+#sel span { display: block; font-size: 13px; }
+#sel em { display: block; font: 600 13.5px/1.4 "Segoe UI", system-ui, sans-serif; color: #9fd0ff; margin-bottom: 3px; }
+#fx { display: flex; justify-content: center; gap: 5px; min-height: 0; } #fx span { padding: 1px 8px; margin: 2px 0; border-radius: 3px; font: 700 12.5px/18px "Segoe UI", sans-serif; background: rgba(60, 140, 60, .88); } #fx .bad { background: rgba(200, 52, 34, .9); }
+#blind { position: fixed; inset: 0; background: #f6f7f4; opacity: 0; pointer-events: none; }
 #vitals { display: flex; gap: 8px; align-items: center; margin: 4px 0 7px; }
 .meter { position: relative; height: 20px; background: rgba(18, 20, 23, .75); overflow: hidden; border-radius: 3px; }
 .meter i { position: absolute; inset: 3px; transform-origin: 0 50%; border-radius: 1px; }
@@ -146,13 +150,13 @@ html, body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; -webkit-
 #acts [data-act=grab] { width: 60px; height: 60px; right: 70px; bottom: 140px; }
 #acts [data-act=slam] { width: 46px; height: 46px; right: 148px; bottom: 72px; font-size: 12px; }
 #acts [data-act=limp] { width: 46px; height: 46px; right: 136px; bottom: 124px; font-size: 12px; }
-#gearPad { position: absolute; right: 76px; bottom: 208px; display: flex; gap: 5px; flex-direction: row-reverse; } #gearPad button { --k: 0; position: static; flex: none; width: 50px; height: 50px; padding: 0 2px; font-size: 10.5px; background: conic-gradient(rgba(134, 84, 214, .88) calc(360deg - var(--k) * 360deg), rgba(24, 27, 31, .62) 0); } .touch #gears { display: none; }
+#gearPad { position: absolute; right: 76px; bottom: 208px; display: flex; gap: 5px; flex-flow: row-reverse wrap-reverse; width: 276px; } #gearPad button { --k: 0; position: static; flex: none; width: 50px; height: 50px; padding: 0 2px; font-size: 10.5px; background: conic-gradient(rgba(134, 84, 214, .88) calc(360deg - var(--k) * 360deg), rgba(24, 27, 31, .62) 0); } .touch #gears { display: none; } @media (orientation: landscape) { #gearPad { width: 331px; } }
 #tops, #ctx { position: fixed; right: calc(12px + var(--sr)); display: flex; gap: 6px; } #tops { top: calc(10px + var(--st)); } #ctx { top: calc(58px + var(--st)); }
 #tops button, #ctx button { position: static; border-radius: 4px; padding: 0 12px; height: 40px; box-shadow: none; } #ctx button { background: rgba(111, 210, 94, .78); color: #10200c; }
 #stick { position: fixed; left: calc(86px + var(--sl)); top: calc(100% - 92px - var(--sb)); width: 112px; height: 112px; margin: -56px; border-radius: 50%; background: rgba(24, 27, 31, .3); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .22); pointer-events: none; }
 #stick i { position: absolute; inset: 30px; border-radius: 50%; background: rgba(243, 242, 238, .5); } #stick.on i { background: rgba(243, 242, 238, .85); }
 .touch #bar { grid-template-columns: repeat(10, clamp(28px, 4.35vw, 42px)); gap: 3px; pointer-events: auto; touch-action: none; }
-.touch #sel { min-height: 20px; } .touch #sel b { font-size: 14px; } .touch #sel span { display: none; }
+.touch #sel { min-height: 20px; } .touch #sel b { font-size: 14px; } .touch #sel span { display: none; } .touch #sel em { font-size: 11.5px; line-height: 1.2; margin: 0; }
 .touch #dock { bottom: calc(8px + var(--sb)); } .touch #vitals { margin: 2px 0 5px; } .touch .meter { height: 16px; } .touch .meter span { line-height: 16px; font-size: 12px; } .touch .speed { width: 70px; }
 .touch #topleft { left: calc(12px + var(--sl)); top: calc(10px + var(--st)); } .touch #map { width: 92px; height: 92px; margin-bottom: 4px; } .touch #net { font-size: 12px; }
 .touch #board { display: none; } .touch #topright { top: calc(106px + var(--st)); right: calc(12px + var(--sr)); width: 220px; } .touch #feed { font-size: 12px; }

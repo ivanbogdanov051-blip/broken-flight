@@ -25,7 +25,7 @@ let peer = null, gen = 0, retry = 0, lastLink = -9, want = null;
 
 const cleanName = s => (typeof s === 'string' ? s : '').replace(/[\u0000-\u001f\u007f​-‏‪-‮]/g, '').trim().slice(0, 16) || 'Pilot';
 const cleanHow = s => String(s || 'gravity').replace(/[\u0000-\u001f​-‏‪-‮]/g, '').slice(0, 60);
-const cleanCol = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#ffffff', cleanWorn = l => Array.isArray(l) ? l.filter((t, i) => T[t]?.wear && l.findIndex(u => T[u]?.wear?.slot === T[t].wear.slot) === i).slice(0, 5) : [], cleanInv = l => Array.isArray(l) ? l.filter(i => T[i]).slice(0, 60) : [];
+const cleanCol = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#ffffff', cleanWorn = l => Array.isArray(l) ? l.filter((t, i) => T[t]?.wear && l.findIndex(u => T[u]?.wear?.slot === T[t].wear.slot) === i).slice(0, 6) : [], cleanInv = l => Array.isArray(l) ? l.filter(i => T[i]).slice(0, 60) : [];
 N.cleanName = cleanName;
 const info = a => [a.id, a.pid, a.name, a.color, a.kind === 'bot' ? 1 : 0, a.worn, a.inv || [], a.idle ? 1 : 0, a.life || 0];
 
@@ -69,14 +69,14 @@ function H(m, a) {
       }
       if (yes.length) N.rule({ k: 'its', a: a.id, l: yes }); for (const id of no) if (a.sim) W.unspawn(id); else if (!W.items.has(id)) tell(a, { k: 'itx', id }); break;
     }
-    case 'hit': { const to = G.actors.get(m.to), d = to && !to.idle && !down ? F.hit(a, to, m) : 0; if (d > 0) N.rule({ k: 'hit', to: to.id, by: a.id, w: m.w, t: T[m.t] ? m.t : -1, d: Math.round(d), i: Array.isArray(m.i) ? [0, 1, 2].map(i => clamp(+m.i[i] || 0, -60, 60)) : [0, 0, 0], r: clamp(+m.r || 0, 0, 2) }); break; }
+    case 'hit': { const to = G.actors.get(m.to), d = to && !to.idle && !down ? F.hit(a, to, m) : 0; if (d > 0) N.rule({ k: 'hit', to: to.id, by: a.id, w: m.w, t: T[m.t] ? m.t : -1, d: Math.round(d), i: Array.isArray(m.i) ? [0, 1, 2].map(i => clamp(+m.i[i] || 0, -60, 60)) : [0, 0, 0], r: clamp(+m.r || 0, 0, 2.5) }); break; }
     case 'boom': {                                          // only a real bomb or a real mine explodes, with its own strength
       if (!xyz(m) || a.idle) return; const b = { k: 'boom', x: r2(m.x), y: r2(m.y), z: r2(m.z), by: a.id, src: a.id };
       if (p) { const t = T[p.t]; if (t.g !== 'mine' || !F.near(a, p, 5)) return; N.rule({ ...b, x: p.x, y: p.y + .2, z: p.z, by: 0, r: 4.5 + t.tier * .8, d: t.tdmg, how: `${p.on ? p.on + "'s" : 'a'} ${t.name}` }); if (W.pieces.has(p.id)) W.hostHurt(p, 1e5, [0, 1, 0], null); return; }
       const it = W.items.get(m.it), t = it && T[it.t]; if (!t?.boom || it.by !== a.id || G.time - it.born > 6 || hyp(it.x - m.x, it.y - m.y, it.z - m.z) > 26) return; W.unspawn(it.id); N.cast({ k: 'itx', id: it.id }); N.rule({ ...b, ty: it.t, r: t.boom, d: t.dmg, how: `an exploding ${t.name}` }); break;
     }
     case 'atk': {                                           // a special attack: they need the item, and the last one must have cooled down
-      const worn = m.w ? 1 : 0, s = m.t === -1 && !worn ? specOf(null) : has(a, m.t) && (!worn || a.worn.includes(m.t)) && specOf(T[m.t]); if (!s || s.k === 'throw' || down || !Array.isArray(m.d) || m.d.length !== 3 || !m.d.every(num) || Math.abs(hyp(...m.d) - 1) > .1) return;
+      const worn = m.w ? 1 : 0, s = m.t === -1 && !worn ? specOf(null) : has(a, m.t) && (!worn || a.worn.includes(m.t)) && specOf(T[m.t]); if (!s || down || !Array.isArray(m.d) || m.d.length !== 3 || !m.d.every(num) || Math.abs(hyp(...m.d) - 1) > .1) return;
       if (!a.sim && !F.rested(a, m.t, worn)) return; const e = { k: 'atk', a: a.id, t: m.t, w: worn, d: m.d.map(r2) }; N.cast(e, a.id); if (!a.sim) G.onMsg(e); break;
     }
     case 'home': {                                          // back to their own chest, but not out of a fight or with stolen loot
@@ -105,7 +105,7 @@ G.onMsg = m => {
     case 'got': W.unspawn(m.id); if (a && T[m.t]) { a.inv.push(m.t); if (mine) G.player.receive([m.t]); } break;
     case 'its': if (a) for (const s of m.l) lose(a, s[1]); W.unpackItems(m.l, m.rest); break;
     case 'itx': W.unspawn(m.id); break;
-    case 'use': if (a) { lose(a, m.t); if (!a.sim) a.exp = Math.min(100, (a.exp ?? 100) + (T[m.t]?.heal || 0)); } break;
+    case 'use': if (a && T[m.t]) { lose(a, m.t); if (!a.sim && (T[m.t].heal || T[m.t].rush)) G.combat.eat(a, m.t); if (!a.sim) a.exp = Math.min(100, (a.exp ?? 100) + (T[m.t]?.heal || 0)); } break;
     case 'born': if (a) { a.inv = m.kit ? KIT.slice() : []; if (!a.sim) { F.born(a, m.n); a.worn = []; a.refit(); } a.idle = false; if (mine) N.bornLife = m.n; G.ui.net(); } break;
     case 'php': if (p) { p.hp = m.hp; W.redraw(p); } break;
     case 'brk': if (m.th && G.actors.has(m.th)) G.combat.stole(G.actors.get(m.th)); if (p) W.shatter(p, m.v); W.forget(m.id); break;
@@ -222,7 +222,7 @@ function welcome(q, m) {                                    // referee: someone 
   a.worn = cleanWorn(m.worn).filter(t => has(a, t)); a.refit(); q.wid = N.wid; q.ref = N.id; q.term = N.term; N.cast({ k: 'inf', a: info(a) }, q.id); sendWorld(q); if (fresh && m.on) N.rule({ k: 'sys', s: `${a.name} joined` }); G.ui.net();
 }
 function settle(q, m) {                                     // newcomer: switch to the shared world
-  const again = q.id === N.ref && m.wid === N.wid; if (!again && !(want && q.id === want.ref)) return; want = null; G.combat.proj.length = 0; for (const a of [...G.actors.values()]) if (a !== G.me) dropActor(a.id);
+  const again = q.id === N.ref && m.wid === N.wid; if (!again && !(want && q.id === want.ref)) return; want = null; G.combat.proj.length = G.combat.shots.length = G.combat.zones.length = 0; for (const a of [...G.actors.values()]) if (a !== G.me) dropActor(a.id);
   G.auth = false; W.restore(m.w); const me = G.me, i = m.a.find(i => i[0] === N.id), there = me && !me.dead && i && !i[7] && i[8] === me.life; for (const i of m.a) addInfo(i, there); for (const s of m.S) { const a = G.actors.get(s[0]); if (a && a !== me && !a.idle) a.unpack(s); }
   N.wid = m.wid; N.wb = m.wb; N.syncedAt = clock(); q.wid = m.wid; W.viewDirty = true; seat(q.id, m.n); if (again) return;
   N.bornLife = there ? me.life : -1; if (there) { const n = G.player.types().length; G.player.setInv(me.inv); if (G.player.types().length < n) G.ui.toast('Rare things you found while alone stayed behind'); } setState('online', 'Online'); if (me) { if (!there && !me.dead) N.toHost({ k: 'spawn', n: me.life, name: me.name }); N.sendInfo(); }

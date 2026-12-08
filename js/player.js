@@ -1,8 +1,8 @@
 // The local player: input, camera, inventory, building, looting.
 import * as THREE from '../lib/three.js';
-import { G, SLOTS, CELL, HALF, clamp, lerp, rand, hyp, r2, newId, angDiff } from './g.js';
+import { G, SLOTS, CELL, HALF, clamp, lerp, rand, hyp, r2, newId, angDiff, store } from './g.js';
 import { T, GEO, geoOf, wallType, fullHp } from './catalog.js';
-import { styleOf, specOf, waitOf } from './moves.js';
+import { styleOf, specOf } from './moves.js';
 import { keyOf, vertsOf } from './world.js';
 import { makeActor } from './actor.js';
 import { KIT } from './guard.js';
@@ -26,12 +26,12 @@ P.swap = (i, j) => { if (i === j) return; const a = P.inv[i], wi = P.worn.has(i)
 P.use = i => {                                             // wear or eat; returns true if the click was used up
   const t = T[P.inv[i]]; if (!t) return false; const a = G.me;
   if (t.wear) { if (P.worn.has(i)) P.worn.delete(i); else { for (const j of [...P.worn]) if (T[P.inv[j]].wear.slot === t.wear.slot) P.worn.delete(j); P.worn.add(i); } rewear(); G.sfx('wear', a.pos); changed(); return true; }
-  if (t.heal || t.rush) { if (t.heal) a.hp = Math.min(100, a.hp + t.heal); if (t.rush) a.st.rush = G.time + t.rush; a.st.burn = a.st.poison = 0; G.net.toHost({ k: 'use', t: P.inv[i] }); P.remove(i); G.sfx('eat', a.pos); G.fx.magic(a.pos.x, a.pos.y, a.pos.z, 18, t.rush ? 0x7ad0ff : 0x8fe388, 3); return true; }
+  if (t.heal || t.rush) { const ty = P.inv[i]; P.ate = G.time + .4; P.ateT = ty; G.net.toHost({ k: 'use', t: ty }); P.remove(i); G.combat.eat(a, ty); return true; }
   return false;
 };
 const lookDir = () => dir.set(Math.sin(P.yaw) * Math.cos(P.pitch), Math.sin(P.pitch), Math.cos(P.yaw) * Math.cos(P.pitch));
 // from the hand towards whatever the crosshair covers
-const aim = () => { const c = G.render.cam.position, d = lookDir(), h = W.ray(c, d, 90), k = h ? h.d : 60, p = G.me.pos; let x = c.x + d.x * k, y = c.y + d.y * k, z = c.z + d.z * k; for (const a of G.actors.values()) { if (a === G.me || a.dead || a.idle || a.hideT > G.time) continue; const vx = a.pos.x - c.x, vy = a.pos.y - c.y, vz = a.pos.z - c.z, t = vx * d.x + vy * d.y + vz * d.z; if (t > 3 && t < k && hyp(vx - d.x * t, vy - d.y * t, vz - d.z * t) < 1.1) { x = a.pos.x; y = a.pos.y + .2; z = a.pos.z; } } const l = hyp(x - p.x, y - p.y - .6, z - p.z) || 1; return { x: (x - p.x) / l, y: (y - p.y - .6) / l, z: (z - p.z) / l }; };
+const aim = P.aim = () => { const c = G.render.cam.position, d = lookDir(), h = W.ray(c, d, 90), k = Math.max(h ? h.d : 60, P.fpv ? 2.5 : 0), from = P.fpv ? .2 : 3, p = G.me.pos; let x = c.x + d.x * k, y = c.y + d.y * k, z = c.z + d.z * k; for (const a of G.actors.values()) { if (a === G.me || a.dead || a.idle || a.unseen) continue; const vx = a.pos.x - c.x, vy = a.pos.y - c.y, vz = a.pos.z - c.z, t = vx * d.x + vy * d.y + vz * d.z; if (t > from && t < k && hyp(vx - d.x * t, vy - d.y * t, vz - d.z * t) < 1.1) { x = a.pos.x; y = a.pos.y + .2; z = a.pos.z; } } const l = hyp(x - p.x, y - p.y - .6, z - p.z) || 1; return { x: (x - p.x) / l, y: (y - p.y - .6) / l, z: (z - p.z) / l }; };
 
 // ---------- life ----------
 const beside = c => {                                      // a free spot next to a chest if there is room, else on the roof above it
@@ -43,7 +43,7 @@ P.home = () => {                                           // teleport to my ric
   const a = G.me; if (!a || a.dead) return; const l = W.chestsOf(G.net.pid), no = s => { G.sfx('no'); G.ui.toast(s); }; if (!l.length) return no('You have no chest yet. Build one first'); const w = G.combat.homeWait(a); if (w.s > 0) return no(w.why);
   const i = l.findIndex(c => hyp(c.x - a.pos.x, c.y - a.pos.y, c.z - a.pos.z) < 6); if (i >= 0 && l.length < 2) return no('You are already at your chest'); if (P.homeT > G.time) return; P.homeT = G.time + 1.5; G.net.toHost({ k: 'home', id: l[(i + 1) % l.length].id });
 };
-P.arrive = c => { const a = G.me; if (a.dead) return; P.setUi(null); if (a.rag) a.rise(); const s = beside(c); a.dash = null; a.slam = false; a.teleport(s.x, s.y, s.z); a.noCrash = G.time + .5; P.yaw = a.yaw = Math.atan2(c.x - s.x, c.z - s.z); P.pitch = -.1; P.cam.set(s.x, s.y + .5, s.z); W.viewDirty = true; G.combat.warpFx(a.pos); };
+P.arrive = c => { const a = G.me; if (a.dead) return; P.setUi(null); if (a.rag) a.rise(); const s = beside(c); a.dash = a.zip = null; a.slam = false; a.teleport(s.x, s.y, s.z); a.noCrash = G.time + .5; P.yaw = a.yaw = Math.atan2(c.x - s.x, c.z - s.z); P.pitch = -.1; P.cam.set(s.x, s.y + .5, s.z); W.viewDirty = true; G.combat.warpFx(a.pos); };
 P.spawn = () => {
   const c = W.chestsOf(G.net.pid)[0]; let x = rand(-HALF, HALF) * .8, z = rand(-HALF, HALF) * .8, y = 55;
   if (c) ({ x, y, z } = beside(c));
@@ -87,7 +87,7 @@ function shape(t, g) {                                      // expand one anchor
   E.forEach((e, i) => o.push({ x: e.x, y: ry, z: e.z, r: e.r, cls: 'edge', door: i === 0 })); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) o.push({ x: x0 + i * 4 + 2, y: ry + 4, z: z0 + j * 4 + 2, r: 0, cls: 'flat' }); return o;
 }
 // a shape can be built with or fought with: it hits when someone is right in front of you, or when you switched to hitting (B)
-const fighting = () => { if (P.noPut) return true; const p = G.me.pos, d = lookDir(); for (const a of G.actors.values()) { if (a === G.me || a.dead || a.idle || a.hideT > G.time) continue; const x = a.pos.x - p.x, y = a.pos.y - p.y, z = a.pos.z - p.z, l = hyp(x, y, z) || 1; if (l < 4.6 && (x * d.x + z * d.z) / l > .5) return true; } return false; };
+const fighting = () => { if (P.noPut) return true; const p = G.me.pos, d = lookDir(); for (const a of G.actors.values()) { if (a === G.me || a.dead || a.idle || a.unseen) continue; const x = a.pos.x - p.x, y = a.pos.y - p.y, z = a.pos.z - p.z, l = hyp(x, y, z) || 1; if (l < 4.6 && (x * d.x + z * d.z) / l > .5) return true; } return false; };
 function planGhost() {
   P.ghost = []; const t = T[P.inv[P.sel]]; if (!t?.put || (t.b && fighting()) || P.ui || G.me.dead || G.me.rag || G.me.boost) return; const g = ghostAt(t); if (!g) return;
   const taken = new Set(), extra = new Set(), slots = shape(t, g), p = G.me.pos, far = hyp(g.x - p.x, g.y - p.y, g.z - p.z) > 22;
@@ -122,8 +122,8 @@ function interact(dt) {
 }
 const asked = new Map();
 const grab = it => { if (asked.get(it.id) > G.time) return; asked.set(it.id, G.time + 1.5); if (asked.size > 300) asked.clear(); if (P.free() < 0) { G.sfx('no'); G.ui.toast('Your 20 slots are full'); return; } G.fx.magic(it.x, it.y, it.z, 8, 0xfff0b0, 2); G.net.toHost({ k: 'take', id: it.id }); };
-function vacuum() {                                         // hold F: everything nearby flies into your pockets
-  const p = G.me.pos; let room = P.inv.filter(x => x === null).length; for (const it of W.items.values()) { const dx = p.x - it.x, dy = p.y - it.y, dz = p.z - it.z, d = hyp(dx, dy, dz); if (d > 9) continue; if (d < 2.4) { if (room > 0 && !(asked.get(it.id) > G.time)) { room--; grab(it); } } else if (room > 0) { it.b.setLinvel({ x: dx / d * 15, y: dy / d * 15 + 2, z: dz / d * 15 }, true); if (Math.random() < .12) G.fx.magic(it.x, it.y, it.z, 1, 0x9fd8ff, 1); } }
+function vacuum(R = 9) {                                       // hold F: everything nearby flies into your pockets
+  const p = G.me.pos; let room = P.inv.filter(x => x === null).length; for (const it of W.items.values()) { const dx = p.x - it.x, dy = p.y - it.y, dz = p.z - it.z, d = hyp(dx, dy, dz); if (d > R) continue; if (d < 2.4) { if (room > 0 && !(asked.get(it.id) > G.time)) { room--; grab(it); } } else if (room > 0) { it.b.setLinvel({ x: dx / d * 15, y: dy / d * 15 + 2, z: dz / d * 15 }, true); if (Math.random() < .12) G.fx.magic(it.x, it.y, it.z, 1, 0x9fd8ff, 1); } }
 }
 P.openChest = p => { P.chest = p.id; P.setUi('chest'); G.sfx('door', p); };
 
@@ -143,25 +143,27 @@ P.bind = cv => {
     if (P.ui) { if (c === 'Escape' || (c === 'Tab' && P.ui === 'inv') || (c === 'KeyE' && P.ui === 'chest') || (c === 'KeyN' && P.ui === 'shop') || (c === 'KeyV' && P.ui === 'emote')) P.setUi(null); else if (P.ui === 'emote' && /^Digit\d$/.test(c)) P.emote(+c[5] || 10); return; }
     P.keys[c] = true; if (c === 'KeyE') P.tapE = true; if (c === 'Space') P.tapJ = true; if (G.me?.dead) { if (c === 'Space' && G.time - G.me.deadT > 2) P.spawn(); if (c === 'Enter' || c === 'KeyT') { e.preventDefault(); P.setUi('chat'); } return; }
     if (c === 'Escape') P.setUi('menu'); else if (c === 'Tab') P.setUi('inv'); else if (c === 'KeyT' || c === 'Enter') { e.preventDefault(); P.setUi('chat'); } else if (c === 'KeyV') P.setUi('emote'); else if (/^Digit\d$/.test(c)) { const n = (+c[5] || 10) - 1; P.select(P.sel === n ? n + 10 : n); }
-    else if (c === 'KeyR') P.special() || P.turn(); else if (c === 'KeyZ') P.gear(); else if (c === 'KeyH') P.home(); else if (c === 'KeyN') P.setUi('shop'); else if (c === 'KeyP') G.full(); else if (c === 'KeyB') P.shape(); else if (c === 'KeyQ') { if (P.inv[P.sel] !== null) { const t = P.remove(P.sel), p = G.me.pos, d = lookDir(); W.spawnMany([{ t, x: p.x + d.x, y: p.y + .4, z: p.z + d.z, vx: d.x * 4 + G.me.vel.x, vy: 3, vz: d.z * 4 + G.me.vel.z }], G.me); } }
+    else if (c === 'KeyR') P.special() || P.turn(); else if (c === 'KeyZ') P.gear(); else if (c === 'KeyH') P.home(); else if (c === 'KeyN') P.setUi('shop'); else if (c === 'KeyP') G.full(); else if (c === 'KeyB') P.shape(); else if (c === 'KeyQ') P.letGo(); else if (c === 'KeyY') P.view();
     else if (c === 'KeyX') P.reclaim();
   });
 };
+P.letGo = () => { if (P.inv[P.sel] === null || !G.me) return false; const t = P.remove(P.sel), p = G.me.pos, d = lookDir(); W.spawnMany([{ t, x: p.x + d.x, y: p.y + .4, z: p.z + d.z, vx: d.x * 4 + G.me.vel.x, vy: 3, vz: d.z * 4 + G.me.vel.z }], G.me); return true; };
+P.view = (first = !G.settings.first) => { G.settings.first = first; store.set('settings', G.settings); G.ui.synced('first'); G.ui.toast(first ? 'First person' : 'Third person'); };
 P.special = () => {                                        // false: what I hold has no special attack
   const a = G.me; if (P.worn.has(P.sel)) { P.gear(P.inv[P.sel]); return true; } const s = specOf(T[a.held]); if (!s) return false; if (a.dead || a.rag || P.ui) return true; if (a.spT > G.time) { G.sfx('no'); return true; } a.yaw = P.yaw; const d = aim();
-  if (s.k === 'throw') { a.spT = G.time + waitOf(a, T[a.held]); G.combat.throw(a, P.remove(P.sel), d, 1.45); } else G.combat.special(a, d); P.fireT = .35; return true;
+  if (G.combat.special(a, d) && s.k === 'throw') G.combat.throw(a, P.remove(P.sel), G.combat.aimThrow(s, d, a, T[P.inv[P.sel]] || T[a.lobbed.t]), s.how === 'feet' ? .1 : s.how === 'lob' ? 1 : s.power || 1); P.fireT = .35; return true;
 };
-export const BODY = ['head', 'face', 'back', 'body', 'feet'];
+export const BODY = ['head', 'face', 'back', 'body', 'hands', 'feet'];
 P.wornAt = slot => G.me.worn.find(t => T[t]?.wear.slot === slot);
 P.gear = t => {                                            // ability of something I wear; without t, the next one that is ready
-  const a = G.me; if (!a || a.dead || a.rag || P.ui) return; const ok = t => !(a.gear?.[T[t].wear.slot] > G.time); if (t === undefined) t = P.nextGear(); if (t === undefined || !ok(t)) { G.sfx('no'); if (!a.worn.length) G.ui.toast('Wear something first: each hat, mask, pack, vest or pair of boots has an ability'); return; }
+  const a = G.me; if (!a || a.dead || a.rag || P.ui) return; const ok = t => !(a.gear?.[T[t].wear.slot] > G.time); if (t === undefined) t = P.nextGear(); if (t === undefined || !ok(t)) { G.sfx('no'); if (!a.worn.length) G.ui.toast('Wear something first: each hat, mask, pack, vest, glove and boot has an ability'); return; }
   a.yaw = P.yaw; G.combat.special(a, aim(), t);
 };
 P.nextGear = () => BODY.map(P.wornAt).find(t => t !== undefined && !(G.me.gear?.[T[t].wear.slot] > G.time));
 P.turn = () => { P.rot = (P.rot + 1) & 3; };
 P.shape = () => { if (T[P.inv[P.sel]]?.b) { P.noPut = !P.noPut; G.ui.describe(); return G.ui.toast(P.noPut ? 'Shapes: hit' : 'Shapes: build'); } P.pat = (P.pat + 1) % PATTERNS.length; G.ui.describe(); G.ui.toast('Build mode: ' + PATTERNS[P.pat]); };
 P.reclaim = () => { const p = P.target?.p; if (p?.o !== G.net.pid) return; if (p.c?.length) G.ui.toast('Empty the chest first'); else if (P.free() < 0) G.ui.toast('Your 20 slots are full'); else G.net.toHost({ k: 'reclaim', id: p.id }); };
-P.emote = i => { if (G.me && !G.me.dead && !G.me.rag) { G.me.emote = i; G.me.emT = 0; } P.setUi(null); };
+P.emote = i => { if (G.me && !G.me.dead && !G.me.rag && !(G.me.st.dance > G.time)) { G.me.emote = i; G.me.emT = 0; } P.setUi(null); };
 
 // ---------- per physics step / per frame ----------
 P.step = () => {
@@ -172,22 +174,27 @@ let tgT = 0;
 P.frame = dt => {
   const a = G.me; if (!a) return; P.fireT = (P.fireT || 0) - dt;
   if (!a.dead) {
-    if ((tgT -= dt) < 0) { tgT = .08; findTarget(); } if (!P.ui) { interact(dt); if (P.keys.KeyF) vacuum(); } planGhost();
+    if ((tgT -= dt) < 0) { tgT = .08; findTarget(); } if (!P.ui) { interact(dt); if (P.suck > G.time) vacuum(P.suckR || 9); else { P.suckR = 0; if (P.keys.KeyF) vacuum(); } } planGhost();
     const t = T[P.inv[P.sel]];
-    const fire = P.lmb || P.click; if (fire && P.fireT <= 0 && !P.ui && !a.rag) { P.click = false; if (!P.rep) P.laid = false; if (t?.put && !(t.b && (P.laid || !P.ghost.length))) { const k = P.ghost.filter(g => g.i >= 0).map(g => `${g.x},${g.y},${g.z},${g.r}`).join(); if (!P.rep || (k && k !== P.lastPlace)) place(); P.rep = true; P.laid = !!t.b; P.fireT = .17; } else if (P.laid) P.fireT = .1; else if (P.rep || !P.use(P.sel)) { if (!t || !(t.wear || t.heal || t.rush)) { a.yaw = P.yaw; G.combat.swing(a, aim()); P.fireT = (t ? .34 + t.m * .008 : .42) * styleOf(T[a.held]).cd * (T[a.held]?.sp || 1); } P.rep = true; } else { P.rep = true; P.fireT = .3; } }
+    const fire = P.lmb || P.click; if (fire && P.fireT <= 0 && !P.ui && !a.rag) { P.click = false; if (!P.rep) P.laid = false; if (t?.put && !(t.b && (P.laid || !P.ghost.length))) { const k = P.ghost.filter(g => g.i >= 0).map(g => `${g.x},${g.y},${g.z},${g.r}`).join(); if (!P.rep || (k && k !== P.lastPlace)) place(); P.rep = true; P.laid = !!t.b; P.fireT = .17; } else if (P.laid) P.fireT = .1; else if (t?.cat === 'boom') { if (!P.rep && !(a.st.dance > G.time)) { a.yaw = P.yaw; G.combat.throw(a, P.remove(P.sel), aim()); } P.rep = true; P.fireT = .3; } else if (P.rep || !P.use(P.sel)) { if (!t || !(t.wear || t.heal || t.rush)) { a.yaw = P.yaw; G.combat.swing(a, aim()); P.fireT = (t ? .34 + t.m * .008 : .42) * styleOf(T[a.held]).cd * (T[a.held]?.sp || 1); } P.rep = true; } else { P.rep = true; P.fireT = .3; } }
     if (P.rmb) { P.rmb = false; if (P.inv[P.sel] !== null && !a.rag) { a.yaw = P.yaw; G.combat.throw(a, P.remove(P.sel), aim()); } }
   } else { P.target = null; P.ghost = []; }
   for (const g of P.ghost) { m4.compose(v3.set(g.x, g.y + .01, g.z), q.setFromAxisAngle(UP, g.r * Math.PI / 2), one); G.render.draw(geoOf(T[g.t]), m4, g.t, 0, g.i >= 0 ? OKC : BADC, g.i >= 0 ? .5 : .28); }
 };
 G.shake = (p, k) => { if (!G.settings.shake || !G.focus) return; const d = hyp(p.x - G.focus.x, p.y - G.focus.y, p.z - G.focus.z); P.shake = Math.min(2.2, P.shake + k / (1 + (d / 14) ** 2)); };
-let roll = 0, boosted = false;
+let roll = 0, boosted = false, bob = 0;
+P.fp = 0;                                                   // 0: behind me, 1: through my eyes
 P.camera = dt => {
   const c = G.render.cam, a = G.me, t = G.time; P.shake = Math.max(0, P.shake * Math.exp(-5 * dt) - dt * .05); const u = G.render.fp.uniforms;
-  if (!a || !G.playing) { const k = t * .035; c.position.set(Math.cos(k) * 150, 46 + Math.sin(k * 2.3) * 14, Math.sin(k) * 150); c.lookAt(0, 12, 0); c.fov = 62; c.updateProjectionMatrix(); G.focus = { x: c.position.x * .7, y: 10, z: c.position.z * .7 }; u.uBlur.value = u.uHurt.value = u.uGrey.value = 0; return; }
+  if (!a || !G.playing) { const k = t * .035; c.position.set(Math.cos(k) * 150, 46 + Math.sin(k * 2.3) * 14, Math.sin(k) * 150); c.lookAt(0, 12, 0); c.fov = 62; c.near = .1; c.updateProjectionMatrix(); P.fpv = false; G.focus = { x: c.position.x * .7, y: 10, z: c.position.z * .7 }; u.uBlur.value = u.uHurt.value = u.uGrey.value = 0; return; }
   const sp = hyp(a.vel.x, a.vel.y, a.vel.z), d = lookDir(), fast = clamp((sp - 14) / 55, 0, 1), hx = a.rag ? a.wp[1] : a.pos, k = 1 - Math.exp(-dt * (a.rag ? 12 : 26)); if (P.cam.distanceTo(hx) > 30) P.cam.copy(hx); P.cam.x = lerp(P.cam.x, hx.x, k); P.cam.y = lerp(P.cam.y, hx.y, k); P.cam.z = lerp(P.cam.z, hx.z, k);
-  const ry = a.rag ? .6 : .85, sh = a.dead ? 0 : .75, rx = -Math.cos(P.yaw), rz = Math.sin(P.yaw), o = { x: P.cam.x, y: P.cam.y + ry, z: P.cam.z }; let want = (a.dead ? 8 : 5.2) + fast * 2.6; const tx = rx * sh - d.x * want, ty = -d.y * want + .15, tz = rz * sh - d.z * want, L = hyp(tx, ty, tz), h = W.ray(o, { x: tx / L, y: ty / L, z: tz / L }, L + .3), m = h ? Math.max(.4, h.d - .3) / L : 1; P.zf = m < (P.zf || 1) ? m : lerp(P.zf || 1, m, 1 - Math.exp(-6 * dt)); P.zoom = want * P.zf;
-  const s = P.shake * .16, n = i => Math.sin(t * (41 + i * 13) + i * 9) * s; c.position.set(o.x + tx * P.zf + n(1), Math.max(.25, o.y + ty * P.zf + n(2)), o.z + tz * P.zf + n(3)); c.lookAt(c.position.x + d.x, c.position.y + d.y, c.position.z + d.z);
-  roll = lerp(roll, clamp((a.vel.x * rx + a.vel.z * rz) * -.0035, -.16, .16), 1 - Math.exp(-5 * dt)); c.rotateZ(roll + n(4) * .12); const fov = 70 + fast * 24 + (a.boost ? 5 : 0); c.fov = lerp(c.fov, fov, 1 - Math.exp(-6 * dt)); c.updateProjectionMatrix();
-  G.focus = G.focusV = { x: a.pos.x, y: a.pos.y, z: a.pos.z }; u.uBlur.value = lerp(u.uBlur.value, fast * 1.6 + (a.boost ? .3 : 0), .1); u.uHurt.value = Math.max(a.flash * .5, a.hp < 30 && !a.dead ? .22 + Math.sin(t * 6) * .08 : 0); u.uGrey.value = lerp(u.uGrey.value, a.dead ? .85 : 0, .05);
+  const ry = a.rag ? .6 : .85, sh = a.dead ? 0 : .75, rx = -Math.cos(P.yaw), rz = Math.sin(P.yaw), o = { x: P.cam.x, y: P.cam.y + ry, z: P.cam.z }; let want = (a.dead ? 8 : 5.2) + fast * 2.6; const tx = rx * sh - d.x * want, ty = -d.y * want + .15, tz = rz * sh - d.z * want, L = hyp(tx, ty, tz), h = W.ray(o, { x: tx / L, y: ty / L, z: tz / L }, L + .3), m = h ? Math.max(.4, h.d - .3) / L : 1; P.zf = m < (P.zf || 1) ? m : lerp(P.zf || 1, m, 1 - Math.exp(-6 * dt)); 
+  // through my eyes, unless I am dead, dancing or sitting in a box
+  const own = G.settings.first && !a.dead && !a.emote && !(a.asT > t); P.fp = clamp(P.fp + (own ? dt : -dt) * 5, 0, 1); const e = P.fp * P.fp * (3 - 2 * P.fp); P.fpv = own && P.fp > .8; P.zoom = want * P.zf * (1 - e);
+  const s = P.shake * .16 * (1 - e * .6), n = i => Math.sin(t * (41 + i * 13) + i * 9) * s; c.position.set(o.x + tx * P.zf + n(1), Math.max(.25, o.y + ty * P.zf + n(2)), o.z + tz * P.zf + n(3));
+  if (e) { const L = a.rag ? 0 : G.lead || 0; if (a.grounded) bob += dt * clamp(sp * .9, 0, 15); const h = a.rag ? a.wp[2] : a.pos; v3.set(h.x + a.vel.x * L, h.y + a.vel.y * L + (a.rag ? .05 : .76 + (a.grounded ? Math.abs(Math.sin(bob)) * clamp(sp / 16, 0, 1) * .05 : 0)), h.z + a.vel.z * L); v3.y = Math.max(.15, v3.y); c.position.lerp(v3, e); c.position.x += n(1) * e * .3; c.position.y += n(2) * e * .3; }
+  c.lookAt(c.position.x + d.x, c.position.y + d.y, c.position.z + d.z);
+  roll = lerp(roll, clamp((a.vel.x * rx + a.vel.z * rz) * -.0035, -.16, .16), 1 - Math.exp(-5 * dt)); const limp = a.rag && !a.dead ? clamp(v3.set(1, 0, 0).applyQuaternion(a.wq[2]).y, -1, 1) * .7 * e : 0; P.tilt = lerp(P.tilt || 0, limp + (a.st.dizzy > t ? Math.sin(t * 3.2) * .22 : 0), 1 - Math.exp(-8 * dt)); c.rotateZ(roll * (1 - e * .4) + n(4) * .12 + P.tilt); const fov = lerp(70, 80, e) + fast * lerp(24, 18, e) + (a.boost ? 5 : 0); c.near = e > .5 ? .06 : .1; c.fov = lerp(c.fov, fov, 1 - Math.exp(-6 * dt)); c.updateProjectionMatrix();
+  G.focus = G.focusV = { x: a.pos.x, y: a.pos.y, z: a.pos.z }; u.uBlur.value = lerp(u.uBlur.value, (fast * 1.6 + (a.boost ? .3 : 0)) * (1 - e * .5), .1); u.uHurt.value = Math.max(a.flash * .5, a.hp < 30 && !a.dead ? .22 + Math.sin(t * 6) * .08 : 0); u.uGrey.value = lerp(u.uGrey.value, a.dead ? .85 : 0, .05);
   if (a.boost && sp > 58 && !boosted) { boosted = true; G.fx.ring(a.pos.x, a.pos.y, a.pos.z, 7, 0xdcecff, .5, a.vel.x, a.vel.y, a.vel.z); G.sfx('sonic', a.pos, .8); P.shake += .5; } if (sp < 40) boosted = false; G.audioFrame(a.jet, a.boost, sp);
 };
