@@ -31,7 +31,7 @@ U.init = () => {
 };
 
 // ---------- panels ----------
-U.show = u => { document.body.dataset.ui = u || ''; $('chest').hidden = u !== 'chest'; $('shop').hidden = u !== 'shop'; $('menu').hidden = u !== 'menu'; $('emote').hidden = u !== 'emote'; $('invHelp').hidden = u !== 'inv'; $('chatIn').hidden = u !== 'chat'; if (u === 'chat') { $('chatIn').value = ''; setTimeout(() => $('chatIn').focus(), 0); } else document.activeElement?.blur?.(); if (u === 'chest') U.chest(); if (u === 'shop') { pick = null; shown = -1; U.shop(); } };
+U.show = u => { document.body.dataset.ui = u || ''; $('chest').hidden = u !== 'chest'; $('shop').hidden = u !== 'shop'; $('menu').hidden = u !== 'menu'; $('emote').hidden = u !== 'emote'; $('tp').hidden = u !== 'tp'; $('invHelp').hidden = u !== 'inv'; $('chatIn').hidden = u !== 'chat'; if (u === 'chat') { $('chatIn').value = ''; setTimeout(() => $('chatIn').focus(), 0); } else document.activeElement?.blur?.(); if (u === 'chest') U.chest(); if (u === 'shop') { pick = null; shown = -1; U.shop(); } if (u === 'tp') G.tpa.list(); };
 U.sendChat = () => G.net.say($('chatIn').value);
 const room = () => { const p = W.pieces.get(P().chest); return p ? CHEST_SLOTS - p.c.length : 0; };
 U.put = i => { const t = P().inv[i], p = W.pieces.get(P().chest); if (t === null || !p) return; if (room() <= 0) return U.toast('This chest is full (30 slots)'); P().remove(i); G.net.toHost({ k: 'cput', id: p.id, t }); if (!G.auth) G.sfx('pick'); };
@@ -93,7 +93,7 @@ const status = a => {                                       // what is happening
 let tm = 0, tb = 0; U.frame = dt => {
   const a = G.me; if (!a || !G.playing) return; $('hp').style.transform = `scaleX(${clamp(a.hp / 100, 0, 1)})`; $('hp').dataset.low = a.hp < 30; $('hpN').textContent = Math.ceil(Math.max(0, a.hp)); $('en').style.transform = `scaleX(${a.energy})`; const sp = hyp(a.vel.x, a.vel.y, a.vel.z); $('spd').textContent = Math.round(sp * 3.6);
   const h = P().ui ? null : P().hint(), e = $('hint'); e.hidden = !h; if (h) { $('hintK').textContent = h.key || ''; $('hintK').hidden = !h.key || G.touch; $('hintS').textContent = h.s + (h.x && !G.touch ? '   (X to take it back)' : ''); $('hintS').style.color = h.c !== undefined ? RCOL[h.c] : ''; $('hintP').style.width = (h.k || h.hp || 0) * 100 + '%'; }
-  if ((tm -= dt) < 0) { tm = .1; map(); moves(a); gears(a); status(a); } $('blind').style.opacity = a.dead ? 0 : clamp((a.st.blind - G.time || 0) * 1.2, 0, .97); if ((tb -= dt) < 0) { tb = 1; board(); U.net(); U.coins(); } if (a.dead) $('respawn').disabled = G.time - a.deadT < 2;
+  if ((tm -= dt) < 0) { tm = .1; map(); moves(a); gears(a); status(a); G.tpa.frame(); } $('blind').style.opacity = a.dead ? 0 : clamp((a.st.blind - G.time || 0) * 1.2, 0, .97); if ((tb -= dt) < 0) { tb = 1; board(); U.net(); U.coins(); if (P().ui === 'tp') G.tpa.list(); } if (a.dead) $('respawn').disabled = G.time - a.deadT < 2;
 };
 
 // ---------- full screen ----------

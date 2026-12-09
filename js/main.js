@@ -14,6 +14,7 @@ import './bots.js';
 import './player.js';
 import { initView } from './view.js';
 import './ui.js';
+import './tpa.js';
 import './touch.js';
 
 const W = G.world, R = G.render, $ = id => document.getElementById(id), STEP = 1 / 60;

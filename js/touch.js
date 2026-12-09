@@ -19,7 +19,7 @@ const ACT = {
   grab: [() => { key('KeyE', true); P.tapE = true; P.vacT = setTimeout(() => key('KeyF', true), 280); }, () => { clearTimeout(P.vacT); key('KeyE', false); key('KeyF', false); }],
   slam: [() => key('KeyC', true), () => key('KeyC', false)],
   limp: [() => key('KeyG', true), () => key('KeyG', false)],
-  special: [() => P.special()], shop: [null, () => P.setUi('shop')], ...Object.fromEntries(BODY.map((s, i) => ['gear' + i, [() => { const t = P.wornAt(s); if (t !== undefined) P.gear(t); }]])), home: [null, () => P.home()],
+  special: [() => P.special()], shop: [null, () => P.setUi('shop')], ...Object.fromEntries(BODY.map((s, i) => ['gear' + i, [() => { const t = P.wornAt(s); if (t !== undefined) P.gear(t); }]])), home: [null, () => P.home()], tp: [null, () => P.setUi('tp')],
   shape: [() => P.shape()], turn: [() => P.turn()], back: [() => P.reclaim()],
   chat: [null, () => P.setUi('chat')], emotes: [null, () => P.setUi('emote')], view: [null, () => P.view()], menu: [null, () => P.setUi('menu')],
 };

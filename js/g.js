@@ -1,6 +1,6 @@
 // Shared game state and small helpers. Every module hangs its public API on G.
 export const G = {
-  VERSION: 5,
+  VERSION: 6,
   auth: true,            // am I the referee right now (or playing alone)?
   mobile: matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent),
   actors: new Map(),     // id -> Actor (me, remote players, bots)

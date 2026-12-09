@@ -51,6 +51,7 @@
       <div><dt><kbd>F</kbd></dt><dd>Hold to vacuum loot</dd></div>
       <div><dt><kbd>B</kbd> <kbd>R</kbd></dt><dd>Build mode, rotate</dd></div>
       <div><dt><kbd>H</kbd> <kbd>N</kbd></dt><dd>Teleport to chest, shop</dd></div>
+      <div><dt><kbd>J</kbd></dt><dd>Ask to teleport to a player</dd></div>
       <div><dt><kbd>C</kbd> <kbd>G</kbd></dt><dd>Ground slam, go limp</dd></div>
       <div><dt><kbd>V</kbd> <kbd>T</kbd></dt><dd>Emotes, chat</dd></div>
       <div><dt><kbd>Y</kbd></dt><dd>First or third person</dd></div>
@@ -63,7 +64,7 @@
 <div id="hud">
   <div id="cross"></div>
   <div id="hint" hidden><kbd id="hintK"></kbd><span id="hintS"></span><i id="hintP"></i></div>
-  <div id="topleft"><canvas id="map" width="300" height="300"></canvas><div id="net">Connecting…</div><div id="money"><span id="coins"></span> <kbd>N</kbd></div><div id="home" hidden><kbd>H</kbd> <span id="homeN">Go to chest</span></div></div>
+  <div id="topleft"><canvas id="map" width="300" height="300"></canvas><div id="net">Connecting…</div><div id="money"><span id="coins"></span> <kbd>N</kbd></div><div id="home" hidden><kbd>H</kbd> <span id="homeN">Go to chest</span></div><div id="tpk" hidden><kbd>J</kbd> Teleport request</div></div>
   <div id="topright"><div id="board" hidden><h2>Richest vaults</h2><ol id="ranks"></ol></div><div id="feed"></div></div>
   <div id="toast" role="status"></div>
   <div id="gains"></div>
@@ -85,7 +86,7 @@
 
 <div id="pad" aria-label="Touch controls">
   <div id="stick"><i></i></div>
-  <div id="tops"><button type="button" data-act="home" hidden>Home</button><button type="button" data-act="shop">Shop</button><button type="button" data-act="chat">Chat</button><button type="button" data-act="emotes">Emote</button><button type="button" data-act="view">View</button><button type="button" data-act="menu">Menu</button></div>
+  <div id="tops"><button type="button" data-act="home" hidden>Home</button><button type="button" data-act="tp">Teleport</button><button type="button" data-act="shop">Shop</button><button type="button" data-act="chat">Chat</button><button type="button" data-act="emotes">Emote</button><button type="button" data-act="view">View</button><button type="button" data-act="menu">Menu</button></div>
   <div id="ctx"><button type="button" data-act="back" hidden>Take back</button><button type="button" data-act="turn" hidden>Turn</button><button type="button" data-act="shape" hidden>Shape</button></div>
   <div id="acts">
     <button type="button" data-act="jet">Jet</button>
@@ -112,6 +113,14 @@
   <div id="shopPick"><div><b id="shopName"></b><span id="shopInfo"></span></div><button type="button" id="shopGo"></button></div>
   <footer><button type="button" id="sellJunk">Sell all common items</button></footer>
 </section>
+
+<section id="tp" class="panel" hidden aria-labelledby="tpTitle">
+  <header><h2 id="tpTitle">Teleport request</h2><button type="button" id="closeTp">Close</button></header>
+  <p class="tpHelp">Pick a player. If they say yes, you appear right next to them. Not during a fight, or right after you stole something.</p>
+  <ul id="tpList"></ul>
+</section>
+
+<div id="tpq" role="alertdialog" aria-labelledby="tpqS" hidden><span id="tpqS"></span><div><button type="button" id="tpYes">Yes <kbd>K</kbd></button><button type="button" id="tpNo">No <kbd>L</kbd></button></div></div>
 
 <section id="emote" class="panel" hidden aria-label="Emotes"><header><h2>Emotes</h2><button type="button" id="closeEmote">Close</button></header><div id="emos"></div></section>
 

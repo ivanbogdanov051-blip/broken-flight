@@ -43,7 +43,7 @@ const setState = (s, text) => { N.state = s; N.text = text; G.ui?.net(); };
 
 // ---------- requests, judged by the referee. `a` is the actor asking; the referee's own player goes through here too ----------
 const num = v => typeof v === 'number' && isFinite(v), xyz = m => num(m.x) && num(m.y) && num(m.z);
-const ASK = new Set(['take', 'place', 'reclaim', 'pdmg', 'cput', 'cget', 'pick', 'door', 'use', 'inf', 'spawn', 'its', 'hit', 'boom', 'tfx', 'chat', 'kill', 'sync', 'atk', 'home', 'sell', 'buy']);
+const ASK = new Set(['take', 'place', 'reclaim', 'pdmg', 'cput', 'cget', 'pick', 'door', 'use', 'inf', 'spawn', 'its', 'hit', 'boom', 'tfx', 'chat', 'kill', 'sync', 'atk', 'home', 'sell', 'buy', 'tpa', 'tpy']);
 function H(m, a) {
   const p = m.id !== undefined ? W.pieces.get(m.id) : null, down = a.idle || (a.dead && !a.sim); a.inv = a.inv || [];
   switch (m.k) {
@@ -88,6 +88,15 @@ function H(m, a) {
     case 'buy': {
       if (!T[m.t] || down) return; const no = s => tell(a, { k: 'note', s }), w = G.combat.homeWait(a).s; if (w > (a.sim ? 0 : 1) || !budget(a, 'shop', 8, 40)) return no('The shop is closed to you right now'); if (!onSale(m.t)) return no('That is sold out'); if (a.inv.length >= 20) return no('Your 20 slots are full'); if (W.coins(a.pid) < priceOf(m.t)) return no('You do not have enough coins'); N.rule({ k: 'buy', a: a.id, t: m.t }); break;
     }
+    case 'tpa': {                                           // may I teleport to them? Only they can say yes
+      const b = typeof m.to === 'string' && G.actors.get(m.to), no = s => tell(a, { k: 'note', s }); if (!b || b === a || b.idle || down || !budget(a, 'tpa', .12, 3)) return; if (b.dead) return no(`${b.name} is not alive right now`);
+      const w = G.combat.homeWait(a); if (w.s > (a.sim ? 0 : 1)) return no(w.why); a.tpq = { to: b.id, t: clock() };
+      if (b.kind === 'bot') { const yes = Math.random() < .7; setTimeout(() => { if (G.auth && G.actors.get(b.id) === b && !b.dead) H({ k: 'tpy', from: a.id, y: yes ? 1 : 0 }, b); }, rand(1200, 3000)); } else tell(b, { k: 'tpq', from: a.id, n: a.name }); break;
+    }
+    case 'tpy': {                                           // their answer
+      const r = typeof m.from === 'string' && G.actors.get(m.from); if (!r?.tpq || r.tpq.to !== a.id || clock() - r.tpq.t > 25) return; r.tpq = null; if (!m.y) return tell(r, { k: 'note', s: `${a.name} said no` });
+      if (a.dead || a.idle || r.dead || r.idle) return; const w = G.combat.homeWait(r); if (w.s > (r.sim ? 0 : 1)) return tell(r, { k: 'note', s: w.why }); N.rule({ k: 'tpgo', a: r.id, to: a.id }); break;
+    }
     case 'tfx': if (p && T[p.t].k === 'trap' && xyz(m) && budget(a, 'tfx', 12, 20)) { const e = { k: 'tfx', id: p.id, x: m.x, y: m.y, z: m.z }; N.cast(e, a.id); if (!a.sim) G.onMsg(e); } break;
     case 'chat': { const s = String(m.s || '').slice(0, 120); if (s && budget(a, 'chat', .8, 4)) N.rule({ k: 'chat', id: a.id, s }); break; }
     case 'kill': if (budget(a, 'kill', .6, 2)) N.rule({ k: 'kill', id: a.id, by: G.actors.has(m.by) ? m.by : 0, how: cleanHow(m.how) }); break;
@@ -121,6 +130,8 @@ G.onMsg = m => {
     case 'buy': if (a && T[m.t]) { W.setCoins(a.pid, W.coins(a.pid) - priceOf(m.t)); a.inv.push(m.t); if (mine) { G.player.receive([m.t]); G.sfx('coin'); } } break;
     case 'bank': if (typeof m.p === 'string' && num(m.c) && num(m.m)) W.setCoins(m.p, m.c, m.m); break;
     case 'home': if (a && p?.c) { a.homeAt = clock(); G.combat.warpFx(a.pos); if (mine) G.player.arrive(p); else if (!a.sim) a.homeTo = { x: p.x, z: p.z, t: clock() + 4 }; } break;
+    case 'tpq': G.tpa.asked(m); break;
+    case 'tpgo': { const b = G.actors.get(m.to); if (a && b) { a.homeAt = clock(); G.combat.warpFx(a.pos); if (mine) G.player.goTo(b); else if (!a.sim) a.homeTo = { x: b.pos.x, z: b.pos.z, t: clock() + 4, r: 40 }; if (b === G.me) G.ui.toast(`${a.name} teleported to you`); } break; }
     case 'cset': if (p?.c) { p.c = cleanInv(m.c).slice(0, CHEST_SLOTS); p.m = Date.now(); G.ui.chestChanged(p); } break;
     case 'regen': W.regen(m.s); break;
     case 'boom': if (xyz(m) && (G.auth || m.src !== N.id)) G.combat.boom(m); break;
@@ -137,7 +148,7 @@ G.onMsg = m => {
     case 'dg': digest(m); break;
   }
 };
-const EVENTS = new Set(['S', 'ip', 'got', 'its', 'itx', 'use', 'born', 'php', 'brk', 'col', 'add', 'rem', 'fixp', 'mv', 'door', 'cmv', 'cset', 'regen', 'boom', 'hit', 'tfx', 'chat', 'kill', 'back', 'note', 'drop', 'inf', 'bye', 'sys', 'dg', 'atk', 'home', 'sell', 'buy', 'bank']);
+const EVENTS = new Set(['S', 'ip', 'got', 'its', 'itx', 'use', 'born', 'php', 'brk', 'col', 'add', 'rem', 'fixp', 'mv', 'door', 'cmv', 'cset', 'regen', 'boom', 'hit', 'tfx', 'chat', 'kill', 'back', 'note', 'drop', 'inf', 'bye', 'sys', 'dg', 'atk', 'home', 'sell', 'buy', 'bank', 'tpq', 'tpgo']);
 function addInfo(i, full) {
   if (!Array.isArray(i) || typeof i[0] !== 'string') return; let a = G.actors.get(i[0]); if (i[0] === N.id) { if (a && full) a.inv = cleanInv(i[6]); return; }
   if (!a) { a = makeActor({ id: i[0], pid: String(i[1]), name: cleanName(i[2]), color: cleanCol(i[3]), kind: i[4] ? 'bot' : 'net', worn: cleanWorn(i[5]), inv: cleanInv(i[6]) }); if (!i[4]) { F.born(a, +i[8] || 0); a.idle = a.dead = !!i[7]; } if (a.idle) a.teleport(0, -60, 0); }

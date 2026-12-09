@@ -1,8 +1,9 @@
-// Everything that can be carried or built: 3460 items (173 kinds in 20 materials), 225 walls, 75 traps, 1 chest.
+// Everything that can be carried or built: 7460 items (373 kinds in 20 materials), 225 walls, 75 traps, 1 chest.
 // T is the master list; a thing's "type" is simply its index in T (order must stay stable: it is saved).
 import * as THREE from '../lib/three.js';
 import { styleOf, specOf, FXNAME } from './moves.js';
 import { MORE, BITS } from './objects.js';
+import { EXTRA, EXTRA_BITS } from './extra.js';
 
 const W = 0;                                // colour 0 = "tinted by the material"
 const K = 0x22252a, GY = 0x8a8f96, RD = 0xd63a2f, YE = 0xffc531, WH = 0xf4f1ea, BR = 0x7a4b28, GN = 0x4a9c3f, OR = 0xff7a1a, BL = 0x2f7de0, PK = 0xf28ab2;
@@ -251,7 +252,7 @@ const items = ([g, n, st], mats) => {
       brk: (st.brk || 1) * (x.brk || 1), knock: (st.knock || 1) * (x.kn || 1), thr: (st.thr || 1) * (x.thr || 1), boom: st.boom ? st.boom * (1 + vm * .06) * (x.boom ? 1.3 : 1) : x.boom || 0, fly: st.fly, heal: st.heal ? Math.round(st.heal * (.8 + vm * .12)) : 0, rush: st.rush ? st.rush * (.8 + vm * .2) : 0,
       wear: st.wear && { ...st.wear, mul: .8 + Math.min(vm, 6) * .2 }, bounce: fx === 'bounce' ? .85 : st.bounce || .25 });
 };
-[...A, ...B2, ...MORE].forEach(shapeOf); for (const k in BITS) shapeOf(['b_' + k, '', {}, BITS[k]]); A.forEach(a => items(a, IM));
+[...A, ...B2, ...MORE, ...EXTRA].forEach(shapeOf); for (const [k, v] of Object.entries({ ...BITS, ...EXTRA_BITS })) shapeOf(['b_' + k, '', {}, v]); A.forEach(a => items(a, IM));
 for (const g in F) {
   const f = F[g]; f.geo.computeBoundingSphere(); GEO[g] = { geo: f.geo, form: f, half: new THREE.Vector3(...(f.cls === 'flat' ? [2, .15, 2] : f.cls === 'vol' ? [2, 2, 2] : f.cls === 'post' ? [.45, 2, .45] : [2, g === 'half' || g === 'battlement' ? 1 : 2, .2])) };
   if (f.door) { GEO[g + '_door'] = { geo: assemble([['b', ...f.door.slice(0, 3), 0, 0, 0], g === 'door' ? ['s', .07, .7, 0, .12, YE] : ['b', .4, .06, .06, 0, .12, .6, K]]) }; }
@@ -268,7 +269,7 @@ for (const [g, n, d, parts] of TR) {
   geo.computeBoundingSphere(); GEO.chest = { geo, half: new THREE.Vector3(.68, .48, .46), trap: 1 };
   add({ k: 'chest', put: 1, g: 'chest', cls: 'free', name: 'Chest', col: 0x9b6233, mat: [2, .7, 0], hp: 420, v: 12, w: 1, m: 10, dmg: 22, brk: 1, knock: 1, thr: 1, bounce: .2 });
 }
-A.forEach(a => items(a, IM2)); for (const l of [B2, MORE]) l.forEach(a => items(a, [...IM, ...IM2]));
+A.forEach(a => items(a, IM2)); for (const l of [B2, MORE, EXTRA]) l.forEach(a => items(a, [...IM, ...IM2]));
 export const geoOf = t => t.b || t.g;                       // the shape a thing has once it is built
 export const CHEST = BYNAME.Chest;
 export const ITEMS = T.filter(t => t.k === 'item'), WALLS = T.filter(t => t.k === 'wall'), TRAPS = T.filter(t => t.k === 'trap');

@@ -22,7 +22,7 @@ F.move = (a, s) => {                                        // s: packed state. 
   const x = s[1], y = s[2], z = s[3], t = clock(), dead = !!(s[9] & 16); if (Math.abs(x) > HALF + 90 || Math.abs(z) > HALF + 90 || y < -70 || y > 330 || a.idle || s[14] !== a.life) return false;
   if (a.fallen === a.life && !dead) { if (budget(a, 'undead', 1, 60)) return false; a.budgets.undead = null; G.net.strike(a, 4, 'alive after dying'); return false; } if (dead && a.fallen !== a.life) { a.fallen = a.life; a.deadAt = t; }
   if (hyp(s[4], s[5], s[6]) > 420) return false;
-  if (a.homeTo) { if (t > a.homeTo.t) a.homeTo = null; else if (Math.hypot(x - a.homeTo.x, z - a.homeTo.z) < 12) { a.homeTo = a.ok = null; a.trail = []; } }   // they were allowed to teleport to their chest
+  if (a.homeTo) { if (t > a.homeTo.t) a.homeTo = null; else if (Math.hypot(x - a.homeTo.x, z - a.homeTo.z) < (a.homeTo.r || 12)) { a.homeTo = a.ok = null; a.trail = []; } }   // they were allowed to teleport: to their chest, or to someone who said yes
   const o = a.ok;
   if (o && !(a.warp > t)) {
     const j = Math.sqrt(1 + (a.mods.jet || 0)), dt = t - o.t, d = hyp(x - o.x, y - o.y, z - o.z), h = Math.hypot(x - o.x, z - o.z);
@@ -103,6 +103,7 @@ F.audit = (m, ref) => {                                     // false: refuse to 
     case 'brk': if (p) { owe(p); if (p.o) { let ok = booms.some(b => clock() - b.t < 5 && hyp(b.x - p.x, b.y - p.y, b.z - p.z) < 24); for (const o of G.actors.values()) if (!ok && F.near(o, p, 55)) ok = true; if (!ok) bad(3, 'broke a base from far away'); } } break;
     case 'hit': { const o = G.actors.get(m.by); if (m.to === G.me?.id && m.w !== 't' && o && !F.near(o, G.me.pos, Math.max(45, 25 + (m.w === 'x' ? specOf(T[m.t])?.far || 0 : styleOf(T[m.t]).reach)))) { bad(1, 'hit from far away'); return false; } break; }
     case 'home': if (!a || !p?.c || p.o !== a.pid) return false; if (HUMAN(a) && G.combat.homeWait(a).s > 5) bad(3, 'teleported out of trouble'); break;
+    case 'tpgo': if (!a || !G.actors.has(m.to)) return false; if (HUMAN(a) && G.combat.homeWait(a).s > 5) bad(3, 'teleported out of trouble'); break;
     case 'rem': if (p?.o && !a && clock() - newcomer > 90) { bad(4, 'erased a base'); return false; } break;
     case 'cset': if (p?.o && clock() - newcomer > 90) { bad(4, 'rewrote a chest'); return false; } break;
   } return true;

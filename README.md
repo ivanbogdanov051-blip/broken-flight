@@ -2,7 +2,8 @@
 
 Multiplayer ragdoll jetpack chaos in the browser. You are a stack of boxes with a jetpack that is far too strong. Smash through buildings, grab what falls out, and build a base that keeps your loot safe from bots and other players.
 
-- 3,460 items (173 kinds in 20 materials), 225 walls, 75 traps, 200 destructible structures
+- 7,460 items (373 kinds in 20 materials, each kind with its own ability), 225 walls, 75 traps, 200 destructible structures
+- Teleport requests: ask another player if you may come to them, and appear right next to them if they say yes
 - Every kind of item has its own ability: the grappling hook pulls you to walls, the wand trades places with someone, the keyboard undoes your last 4 seconds
 - Play in first or third person and switch at any time
 - Every material changes what an item does, and worn items have abilities of their own
@@ -49,6 +50,7 @@ Add `?room=anything` to the link for a separate private world.
 | N | Shop |
 | X | Take back something you built |
 | H | Teleport to your chest (press again there for your next chest) |
+| J | Ask a player if you may teleport to them. When someone asks you: K yes, L no |
 | C | Ground slam |
 | G | Go limp |
 | Q | Drop |
@@ -97,6 +99,7 @@ Shapes (cubes, spheres, rings, stairs and so on) become big blocks when you plac
 - You carry 20 objects. When you die or leave, all of them fall to the floor.
 - Chests hold 30 objects and are the only safe storage. You respawn next to your most valuable one.
 - You can teleport to your chest at any time, except for 10 seconds after a fight and 30 seconds after stealing from someone else's chest.
+- A teleport request follows the same rule. The other player has 20 seconds to say yes; no answer counts as no. Bots answer by themselves.
 - Coins are safe when you die. The shop buys at an item's worth, sells at four times that, and has new offers every five minutes. It is closed to you while you cannot teleport home.
 - Walls you build are more than three times as strong as the same walls in the city. Wood stops a fast player, steel and obsidian stop nearly everything.
 - Others can pick the lock on your chest or smash it. You get an alarm either way.
@@ -117,7 +120,7 @@ A world holds 16 players; extra players go to another one.
 
 - Each player has a secret key in their browser, so nobody can pose as you or open your doors.
 - All players share a ledger of who carries what. Items that were never picked up cannot be used, thrown or stored.
-- Speed, reach, damage, special attacks, worn abilities, coins, teleporting home, explosions, lock picking and health are checked by the other players.
+- Speed, reach, damage, special attacks, worn abilities, coins, teleporting home or to another player, explosions, lock picking and health are checked by the other players.
 - The referee is checked the same way: loot from nowhere or bases broken from afar count as cheating.
 - When more than half of the other players catch someone cheating, that player is removed for 30 minutes.
 - Saved worlds are sealed. A save that was edited by hand is ignored.
@@ -128,8 +131,9 @@ Without a server this cannot be perfect. Aim bots and seeing through walls canno
 
 | File | What it does |
 | --- | --- |
-| `js/catalog.js`, `js/objects.js` | Every item, wall and trap: shape, stats, rarity |
-| `js/abilities.js` | The ability of every item, one line each |
+| `js/catalog.js`, `js/objects.js`, `js/extra.js` | Every item, wall and trap: shape, stats, rarity |
+| `js/tpa.js` | Teleport requests: the player list and the yes/no question |
+| `js/abilities.js` | The ability of every item, one line each (the newest 200 are at the end of `js/extra.js`) |
 | `js/structures.js` | The 200 buildings |
 | `js/world.js` | Building pieces, loose items, destruction, saving |
 | `js/actor.js` | Movement, crashing, ragdolls, animation |

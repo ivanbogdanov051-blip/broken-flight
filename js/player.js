@@ -43,7 +43,9 @@ P.home = () => {                                           // teleport to my ric
   const a = G.me; if (!a || a.dead) return; const l = W.chestsOf(G.net.pid), no = s => { G.sfx('no'); G.ui.toast(s); }; if (!l.length) return no('You have no chest yet. Build one first'); const w = G.combat.homeWait(a); if (w.s > 0) return no(w.why);
   const i = l.findIndex(c => hyp(c.x - a.pos.x, c.y - a.pos.y, c.z - a.pos.z) < 6); if (i >= 0 && l.length < 2) return no('You are already at your chest'); if (P.homeT > G.time) return; P.homeT = G.time + 1.5; G.net.toHost({ k: 'home', id: l[(i + 1) % l.length].id });
 };
-P.arrive = c => { const a = G.me; if (a.dead) return; P.setUi(null); if (a.rag) a.rise(); const s = beside(c); a.dash = a.zip = null; a.slam = false; a.teleport(s.x, s.y, s.z); a.noCrash = G.time + .5; P.yaw = a.yaw = Math.atan2(c.x - s.x, c.z - s.z); P.pitch = -.1; P.cam.set(s.x, s.y + .5, s.z); W.viewDirty = true; G.combat.warpFx(a.pos); };
+const jump = (c, s) => { const a = G.me; P.setUi(null); if (a.rag) a.rise(); a.dash = a.zip = null; a.slam = false; a.teleport(s.x, s.y, s.z); a.noCrash = G.time + .5; P.yaw = a.yaw = Math.atan2(c.x - s.x, c.z - s.z); P.pitch = -.1; P.cam.set(s.x, s.y + .5, s.z); W.viewDirty = true; G.combat.warpFx(a.pos); };
+P.arrive = c => { if (!G.me.dead) jump(c, beside(c)); };
+P.goTo = b => { if (G.me.dead) return; const c = { x: b.pos.x, y: b.pos.y - .8, z: b.pos.z }; let s = beside(c); if (s.x === c.x && s.z === c.z) s = { x: c.x, y: b.pos.y + 2, z: c.z }; jump(c, s); G.ui.toast(`Teleported to ${b.name}`); };   // someone said yes
 P.spawn = () => {
   const c = W.chestsOf(G.net.pid)[0]; let x = rand(-HALF, HALF) * .8, z = rand(-HALF, HALF) * .8, y = 55;
   if (c) ({ x, y, z } = beside(c));
@@ -140,10 +142,11 @@ P.bind = cv => {
   addEventListener('keydown', e => {
     if (!G.playing) return; const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName); if (P.ui === 'chat') { if (e.key === 'Enter') { G.ui.sendChat(); P.setUi(null); } else if (e.code === 'Escape') P.setUi(null); e.stopPropagation(); return; } if (typing) return;
     if (['Tab', 'Space', 'Slash', 'Quote', 'F1'].includes(e.code)) e.preventDefault(); if (e.repeat) return; const c = e.code;
-    if (P.ui) { if (c === 'Escape' || (c === 'Tab' && P.ui === 'inv') || (c === 'KeyE' && P.ui === 'chest') || (c === 'KeyN' && P.ui === 'shop') || (c === 'KeyV' && P.ui === 'emote')) P.setUi(null); else if (P.ui === 'emote' && /^Digit\d$/.test(c)) P.emote(+c[5] || 10); return; }
+    if ((c === 'KeyK' || c === 'KeyL') && G.tpa.open()) { G.tpa.answer(c === 'KeyK'); return; }
+    if (P.ui) { if (c === 'Escape' || (c === 'KeyJ' && P.ui === 'tp') || (c === 'Tab' && P.ui === 'inv') || (c === 'KeyE' && P.ui === 'chest') || (c === 'KeyN' && P.ui === 'shop') || (c === 'KeyV' && P.ui === 'emote')) P.setUi(null); else if (P.ui === 'emote' && /^Digit\d$/.test(c)) P.emote(+c[5] || 10); return; }
     P.keys[c] = true; if (c === 'KeyE') P.tapE = true; if (c === 'Space') P.tapJ = true; if (G.me?.dead) { if (c === 'Space' && G.time - G.me.deadT > 2) P.spawn(); if (c === 'Enter' || c === 'KeyT') { e.preventDefault(); P.setUi('chat'); } return; }
     if (c === 'Escape') P.setUi('menu'); else if (c === 'Tab') P.setUi('inv'); else if (c === 'KeyT' || c === 'Enter') { e.preventDefault(); P.setUi('chat'); } else if (c === 'KeyV') P.setUi('emote'); else if (/^Digit\d$/.test(c)) { const n = (+c[5] || 10) - 1; P.select(P.sel === n ? n + 10 : n); }
-    else if (c === 'KeyR') P.special() || P.turn(); else if (c === 'KeyZ') P.gear(); else if (c === 'KeyH') P.home(); else if (c === 'KeyN') P.setUi('shop'); else if (c === 'KeyP') G.full(); else if (c === 'KeyB') P.shape(); else if (c === 'KeyQ') P.letGo(); else if (c === 'KeyY') P.view();
+    else if (c === 'KeyR') P.special() || P.turn(); else if (c === 'KeyZ') P.gear(); else if (c === 'KeyH') P.home(); else if (c === 'KeyN') P.setUi('shop'); else if (c === 'KeyP') G.full(); else if (c === 'KeyB') P.shape(); else if (c === 'KeyQ') P.letGo(); else if (c === 'KeyY') P.view(); else if (c === 'KeyJ') P.setUi('tp');
     else if (c === 'KeyX') P.reclaim();
   });
 };
