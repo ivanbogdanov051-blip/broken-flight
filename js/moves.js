@@ -2,6 +2,7 @@
 // Both the attacker (combat.js, powers.js) and the anti-cheat (guard.js) read their limits from here.
 import { ABILITIES } from './abilities.js';
 import { EXTRA_ABILITIES, EXTRA_STYLE, EXTRA_GUNS } from './extra.js';
+import { PLUS_ABILITIES, PLUS_STYLE, PLUS_GUNS } from './plus.js';
 
 // ---------- a click ----------
 // d: damage x, cd: time between hits x, reach: metres, c: how wide (cosine), n: how many people one swing can hit, kn: push x
@@ -19,7 +20,7 @@ const OF = {
   smash: 'hammer mace pickaxe anvil tv cube cylinder hex flail shovel stairs dome gnome trophy melon gate wedge dice tetro club jackhammer anchor stopsign boombox magnet toolbox extinguisher',
   bash: 'bat pan guitar fish chair umbrella keyboard heart tire cactus capsule egg cloud broom mop racket golf crowbar rollpin bone torch vacuum clock box cart mannequin toaster', jab: 'nunchucks', lash: 'whip rod grapple', saw: 'chainsaw',
 };
-const style = {}; for (const o of [OF, EXTRA_STYLE]) for (const k in o) for (const g of o[k].split(' ')) style[g] = k;
+const style = {}; for (const o of [OF, EXTRA_STYLE, PLUS_STYLE]) for (const k in o) for (const g of o[k].split(' ')) style[g] = k;
 // Things that shoot. v: speed, pr: what comes out (objects.js), g: falls like an arrow, fx: what it does to people, spread, snd: sound, size
 const gun = o => ({ n: 1, c: .9, kn: .3, shoot: 1, say: 'click to shoot', snd: 'shot', spread: .012, ...o });
 const SHOOT = {
@@ -40,12 +41,13 @@ const SHOOT = {
   staff: gun({ d: .8, cd: 1.3, reach: 32, v: 80, pr: 'spark', fx: 'shock', snd: 'zap', hold: 'up', say: 'shocking sparks' }),
 };
 for (const g in EXTRA_GUNS) SHOOT[g] = gun(EXTRA_GUNS[g]);
+for (const g in PLUS_GUNS) SHOOT[g] = gun(PLUS_GUNS[g]);
 for (const g in SHOOT) Object.assign(SHOOT[g], { r: SHOOT[g].reach, up: 2, rag: 0, wall: .5, m: SHOOT[g].d, max: SHOOT[g].n, gun: 1 });
 export const styleOf = t => t ? SHOOT[t.g] || STYLE[style[t.g] || (t.k === 'item' ? 'jab' : 'smash')] : STYLE.jab;
 
 // ---------- abilities ----------
 export const SPEC = {};
-const ALL = { ...ABILITIES, ...EXTRA_ABILITIES };
+const ALL = { ...ABILITIES, ...EXTRA_ABILITIES, ...PLUS_ABILITIES };
 for (const g in ALL) {
   const [name, k, cd, m, o, say] = ALL[g], s = SPEC[g] = { name, k, cd, m, say, up: 5, rag: 0, kn: 10, wall: 1, n: 1, gap: 0, r: 0, ...o };
   if (s.last) s.tick = s.tick || .5; const ticks = s.last ? Math.ceil(s.last / s.tick) + 1 : 0;

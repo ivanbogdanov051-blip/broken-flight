@@ -2,7 +2,7 @@
 
 Multiplayer ragdoll jetpack chaos in the browser. You are a stack of boxes with a jetpack that is far too strong. Smash through buildings, grab what falls out, and build a base that keeps your loot safe from bots and other players.
 
-- 7,460 items (373 kinds in 20 materials, each kind with its own ability), 225 walls, 75 traps, 200 destructible structures
+- 13,460 items (673 kinds in 20 materials, each kind with its own ability), 225 walls, 75 traps, 200 destructible structures
 - Teleport requests: ask another player if you may come to them, and appear right next to them if they say yes
 - Every kind of item has its own ability: the grappling hook pulls you to walls, the wand trades places with someone, the keyboard undoes your last 4 seconds
 - Play in first or third person and switch at any time
