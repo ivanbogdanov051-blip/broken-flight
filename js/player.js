@@ -130,14 +130,22 @@ function vacuum(R = 9) {                                       // hold F: everyt
 P.openChest = p => { P.chest = p.id; P.setUi('chest'); G.sfx('door', p); };
 
 // ---------- input ----------
-P.setUi = u => { if (P.ui === u) return; if (u) G.letGo?.(); const was = P.ui; P.ui = u; P.keys = {}; P.lmb = P.rmb = P.click = P.tapE = P.tapJ = false; G.ui.show(u); const cv = G.render.r.domElement; if (u) { if (document.pointerLockElement) { P.expect = true; document.exitPointerLock(); } } else if (G.playing && was !== undefined && !G.touch) try { cv.requestPointerLock()?.catch?.(() => {}); } catch { /* needs a click */ } };
+// The mouse is captured while you fly. Where that is refused, moving it looks around all the same, and near the edge of the
+// picture you keep turning. Every click tries again.
+const refused = () => { if (!P.caught && !G.touch) P.loose = true; };
+P.lock = () => { if (G.touch) return; try { G.render.r.domElement.requestPointerLock()?.catch?.(refused); } catch { refused(); } };
+document.addEventListener('pointerlockerror', refused);
+const edge = { x: 0, y: 0 }, side = (v, n) => { const k = v / n * 2 - 1; return Math.abs(k) > .8 ? Math.sign(k) * (Math.abs(k) - .8) / .2 : 0; }, still = () => { edge.x = edge.y = 0; };
+const turnBy = (x, y) => { P.yaw -= x; P.pitch = clamp(P.pitch - y * (G.settings.invert ? -1 : 1), -1.45, 1.45); };
+P.setUi = u => { if (P.ui === u) return; if (u) G.letGo?.(); const was = P.ui; P.ui = u; P.keys = {}; P.lmb = P.rmb = P.click = P.tapE = P.tapJ = false; G.ui.show(u); still(); if (u) { if (document.pointerLockElement) { P.expect = true; document.exitPointerLock(); } } else if (G.playing && was !== undefined) P.lock(); };
 P.bind = cv => {
-  cv.addEventListener('mousedown', e => { if (!G.playing || G.touch) return; G.audioStart(); if (P.ui) { if (P.ui !== 'menu') P.setUi(null); return; } if (document.pointerLockElement !== cv) { try { cv.requestPointerLock()?.catch?.(() => {}); } catch { /* ignored */ } if (!P.test) return; } if (e.button === 0) { P.lmb = P.click = true; P.rep = false; P.fireT = 0; } if (e.button === 2) P.rmb = true; });
+  cv.addEventListener('mousedown', e => { if (!G.playing || G.touch) return; G.audioStart(); if (P.ui) { if (P.ui !== 'menu') P.setUi(null); return; } if (document.pointerLockElement !== cv) { P.lock(); if (!P.test && !P.loose) return; } if (e.button === 0) { P.lmb = P.click = true; P.rep = false; P.fireT = 0; } if (e.button === 2) P.rmb = true; });
   addEventListener('mouseup', e => { if (e.button === 0) P.lmb = false; }); addEventListener('contextmenu', e => e.preventDefault());
-  addEventListener('mousemove', e => { if (document.pointerLockElement !== cv) return; const s = .0022 * G.settings.sens; P.yaw -= clamp(e.movementX, -300, 300) * s; P.pitch = clamp(P.pitch - clamp(e.movementY, -300, 300) * s * (G.settings.invert ? -1 : 1), -1.45, 1.45); });
-  document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === cv; if (!on && G.playing && !P.ui && !P.expect && !G.me?.dead && !G.touch) P.setUi('menu'); P.expect = false; });
+  addEventListener('mousemove', e => { if (document.pointerLockElement !== cv) { if (!P.loose || !G.playing || P.ui || G.touch) return; edge.x = side(e.clientX, innerWidth); edge.y = side(e.clientY, innerHeight); } const s = .0022 * G.settings.sens; turnBy(clamp(e.movementX, -300, 300) * s, clamp(e.movementY, -300, 300) * s); });
+  document.documentElement.addEventListener('mouseleave', still);
+  document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === cv; if (on) { P.caught = true; P.loose = false; still(); } if (!on && G.playing && !P.ui && !P.expect && !G.me?.dead && !G.touch) P.setUi('menu'); P.expect = false; });
   addEventListener('wheel', e => { if (G.playing && !P.ui) P.select(P.sel + (e.deltaY > 0 ? 1 : -1)); }, { passive: true });
-  addEventListener('blur', () => { P.keys = {}; P.lmb = P.rmb = false; });
+  addEventListener('blur', () => { still(); P.keys = {}; P.lmb = P.rmb = false; });
   addEventListener('keyup', e => { P.keys[e.code] = false; });
   addEventListener('keydown', e => {
     if (!G.playing) return; const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName); if (P.ui === 'chat') { if (e.key === 'Enter') { G.ui.sendChat(); P.setUi(null); } else if (e.code === 'Escape') P.setUi(null); e.stopPropagation(); return; } if (typing) return;
@@ -175,7 +183,7 @@ P.step = () => {
 };
 let tgT = 0;
 P.frame = dt => {
-  const a = G.me; if (!a) return; P.fireT = (P.fireT || 0) - dt;
+  const a = G.me; if (!a) return; P.fireT = (P.fireT || 0) - dt; if (P.loose && !P.ui) turnBy(edge.x * 2.4 * G.settings.sens * dt, edge.y * 1.4 * G.settings.sens * dt);
   if (!a.dead) {
     if ((tgT -= dt) < 0) { tgT = .08; findTarget(); } if (!P.ui) { interact(dt); if (P.suck > G.time) vacuum(P.suckR || 9); else { P.suckR = 0; if (P.keys.KeyF) vacuum(); } } planGhost();
     const t = T[P.inv[P.sel]];

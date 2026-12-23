@@ -4,6 +4,7 @@
 // everyone checks the referee's decisions (guard.js). A majority can throw anybody out, the referee included.
 import { Peer } from '../lib/peer.js';
 import { ed25519 } from '../lib/noble.js';
+import { pilot } from './host.js';
 import { G, hash, rand, hyp, store, clamp, r2, newId, CHEST_SLOTS } from './g.js';
 import { T } from './catalog.js';
 import { packP } from './world.js';
@@ -20,10 +21,11 @@ let key = store.get('key', null); if (!/^[0-9a-f]{64}$/.test(key)) store.set('ke
 const pub = hex(ed25519.getPublicKey(bytes(key))), old = store.get('token', null);
 const N = G.net = { state: 'connecting', text: 'Looking for players…', room: 0, peers: new Map(), pid: 'p' + pub.slice(0, 16), oldPid: old && 'p' + hash(old), term: 1, termAt: clock(), syncedAt: clock(), wid: rid(6), wb: Date.now(), turn: 300 };
 N.sid = rid(4); N.id = N.ref = N.pid + '.' + N.sid; N.seal = s => hash(`sealed|${key}|${s.length}|${s}`);
-const links = new Map(), refused = new Map(), banned = new Map(), leftAt = new Map(), votes = new Map(), badWorld = new Map(), known = new Map(), heat = new Map();
+const links = new Map(), refused = new Map(), banned = new Map(), leftAt = new Map(), votes = new Map(), badWorld = new Map(), known = new Map(), heat = new Map(), absent = new Map();
+const ROOM = Peer.room;                                     // only in IU Arena: the room knows who is there, so nobody has to try seats
 let peer = null, gen = 0, retry = 0, lastLink = -9, want = null;
 
-const cleanName = s => (typeof s === 'string' ? s : '').replace(/[\u0000-\u001f\u007f​-‏‪-‮]/g, '').trim().slice(0, 16) || 'Pilot';
+const cleanName = s => pilot((typeof s === 'string' ? s : '').replace(/[\u0000-\u001f\u007f​-‏‪-‮]/g, '').trim().slice(0, 16) || 'Pilot');
 const cleanHow = s => String(s || 'gravity').replace(/[\u0000-\u001f​-‏‪-‮]/g, '').slice(0, 60);
 const cleanCol = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#ffffff', cleanWorn = l => Array.isArray(l) ? l.filter((t, i) => T[t]?.wear && l.findIndex(u => T[u]?.wear?.slot === T[t].wear.slot) === i).slice(0, 6) : [], cleanInv = l => Array.isArray(l) ? l.filter(i => T[i]).slice(0, 60) : [];
 N.cleanName = cleanName;
@@ -194,12 +196,12 @@ function seat(id, term) {
 const claim = q => { if (q.claim > N.term && q.wid === N.wid && q.id !== N.ref && gone()) seat(q.id, q.claim); };
 function alone() { N.wid = rid(6); N.wb = Date.now(); for (const a of [...G.actors.values()]) if (a.kind === 'net') dropActor(a.id); seat(N.id, 1); }
 function govern() {
-  const t = clock(); for (const q of [...links.values()]) if (t - q.rx > (q.ok ? 20 : 14)) drop(q); for (const q of N.peers.values()) claim(q); const team = mates();
+  meet(); const t = clock(); for (const q of [...links.values()]) if (t - q.rx > (q.ok ? 20 : ROOM ? 4 : 14)) drop(q); for (const q of N.peers.values()) claim(q); const team = mates();
   // Two groups met: the smaller one moves in with the bigger one, and a newer world gives way to an older one.
   if (!want && t - lastLink > 1) {
     const g = new Map(); for (const q of N.peers.values()) if (q.wid && q.wid !== N.wid && !(badWorld.get(q.wid) > t)) { const e = g.get(q.wid) || { n: 0, b: q.wb, w: q.wid, ref: q.ref }; e.n++; g.set(q.wid, e); }
     const me = { n: team.length + 1, b: N.wb, w: N.wid }, over = (a, b) => a.n - b.n || b.b - a.b || (a.w < b.w ? 1 : -1);
-    for (const e of g.values()) { const r = N.peers.get(e.ref); if (over(e, me) > 0 && r?.wid === e.w) { want = { w: e.w, ref: e.ref, t }; raw(r, { k: 'join', n: G.profile.name, c: G.profile.color, worn: G.me?.worn || [], inv: G.player?.types?.() || [], on: !!(G.me && !G.me.dead), life: G.me?.life || 0, save: W.snapshot(false) }); break; } }
+    for (const e of g.values()) { const r = N.peers.get(e.ref); if (over(e, me) > 0 && r?.wid === e.w && t - r.rx < 3) { want = { w: e.w, ref: e.ref, t, q: r }; raw(r, { k: 'join', n: G.profile.name, c: G.profile.color, worn: G.me?.worn || [], inv: G.player?.types?.() || [], on: !!(G.me && !G.me.dead), life: G.me?.life || 0, save: W.snapshot(false) }); break; } }
   }
   if (want && t - want.t > 15) { badWorld.set(want.w, t + 30); want = null; }
   if (gone()) {                                             // the referee left: the next in line takes over
@@ -212,8 +214,12 @@ function govern() {
   const me = self(), next = team.filter(q => q.sync && q.ref === N.id && t - q.rx < 2 && t - q.since > 6).sort(byRank(N.term + 1))[0];
   if (next && ((t - N.termAt > N.turn && burden(next) <= burden(me)) || (burden(next) < burden(me) && t - N.termAt > 3))) { toMates({ k: 'pass', to: next.id, n: N.term + 1 }); return seat(next.id, N.term + 1); }
   if ((tP += .5) > 12) {                                    // look for people we are not connected to
-    tP = 0; const lo = Math.min(...[peer?.id, ...team.map(q => q.pe)].map(slotOf)); for (let i = 0; i < Math.min(lo, 4); i++) dial(NS + N.room + '-' + i); if (!team.length) { let n = 3; for (const [id, at] of [...known]) if (t - at > 600) known.delete(id); else if (n-- > 0) { known.delete(id); known.set(id, at); dial(id); } }
+    tP = 0; if (ROOM) return; const lo = Math.min(...[peer?.id, ...team.map(q => q.pe)].map(slotOf)); for (let i = 0; i < Math.min(lo, 4); i++) dial(NS + N.room + '-' + i); if (!team.length) { let n = 3; for (const [id, at] of [...known]) if (t - at > 600) known.delete(id); else if (n-- > 0) { known.delete(id); known.set(id, at); dial(id); } }
   }
+}
+function meet() {                                          // IU Arena: a line to everybody in the room. One of two calls, so that nobody needs more lines than allowed; if that does not work, the other one
+  if (!ROOM || !peer?.open) return; const here = new Set(ROOM.others().map(i => NS + i)); for (const q of [...links.values()]) if (here.has(q.pe)) q.gone = 0; else { q.gone = q.gone || clock(); if (clock() - q.gone > 1) drop(q); }   // who left the room does not come back on the same line
+  for (const id of here) if (links.has(id)) absent.delete(id); else { const t = absent.get(id) ?? clock(); absent.set(id, t); if (clock() - t > (peer.id > id ? .3 : 7)) { absent.set(id, clock()); dial(id); } }
 }
 function depart(a) {                                        // whatever was not in a chest falls to the floor
   leftAt.set(a.pid, clock()); const p = a.pos, name = a.name, shown = !a.idle;
@@ -252,7 +258,8 @@ function vote(from, pid) {                                  // more than half of
 
 // ---------- lines between players ----------
 const slotOf = id => +(String(id).match(/-(\d+)$/)?.[1] ?? 99);
-function drop(q) { if (q.shut) return; q.shut = true; if (links.get(q.pe) === q) links.delete(q.pe); if (q.id && N.peers.get(q.id) === q) { N.peers.delete(q.id); G.ui.net(); } setTimeout(() => { try { q.c.close(); } catch { /* closed */ } }, 80); }
+function drop(q) { if (q.shut) return; q.shut = true; if (want?.q === q) want = null;   // the question went down with the line: ask again on the next one
+  if (links.get(q.pe) === q) links.delete(q.pe); if (q.id && N.peers.get(q.id) === q) { N.peers.delete(q.id); G.ui.net(); } setTimeout(() => { try { q.c.close(); } catch { /* closed */ } }, 80); }
 function dial(id) { if (!peer?.open || id === peer.id || links.has(id) || refused.get(id) > clock() || !String(id).startsWith(NS)) return; try { const c = peer.connect(id, { reliable: true, serialization: 'binary' }); if (c) wire(c, true); } catch { /* broker is away */ } }
 function wire(c, out) {
   const g = gen, q = { c, pe: c.peer, out, rx: clock(), since: clock(), nonce: rid(12) }; if (!out && links.size > SEATS * 2) return c.close(); if (!links.get(q.pe)?.ok) links.set(q.pe, q);
@@ -293,13 +300,13 @@ const later = (f, ms) => { const g = gen; setTimeout(() => { if (g === gen) f();
 function reset() { gen++; const p = peer; peer = null; for (const q of [...links.values(), ...N.peers.values()]) drop(q); want = null; if (p) setTimeout(() => { try { p.destroy(); } catch { /* already gone */ } }, 100); }
 N.start = () => { reset(); setState('connecting', 'Looking for players…'); sit(0, []); };
 function sit(i, taken) {
-  if (i >= SEATS) { N.room++; return N.start(); } const g = gen, p = peer = new Peer(NS + N.room + '-' + i, { debug: 0 }); let open = false; const live = () => g === gen && p === peer;
-  p.on('open', () => { if (!live()) return; setState('online', 'Online'); if (open) return; open = true; retry = 0; for (const k of taken) dial(NS + N.room + '-' + k); for (let k = i + 1; k < Math.min(SEATS, i + 4); k++) dial(NS + N.room + '-' + k); });
+  if (i >= SEATS) { N.room++; return N.start(); } const g = gen, p = peer = new Peer(NS + (ROOM ? ROOM.self() : N.room + '-' + i), { debug: 0 }); let open = false; const live = () => g === gen && p === peer;
+  p.on('open', () => { if (!live()) return; setState('online', 'Online'); if (open) return; open = true; retry = 0; if (ROOM) return; for (const k of taken) dial(NS + N.room + '-' + k); for (let k = i + 1; k < Math.min(SEATS, i + 4); k++) dial(NS + N.room + '-' + k); });
   p.on('connection', c => { if (live()) wire(c, false); else c.close(); });
   p.on('disconnected', () => { if (live() && open) later(() => { if (live() && p.disconnected && !p.destroyed) try { p.reconnect(); } catch { /* next time */ } }, 2500); });
   p.on('error', e => {
     if (!live()) return; if (e.type === 'peer-unavailable') { const q = links.get(String(e.message).match(/peer (\S+)/)?.[1]); if (q && !q.ok) drop(q); return; }
-    if (!open && e.type === 'unavailable-id') { p.destroy(); later(() => sit(i + 1, [...taken, i]), 20); return; }
+    if (!open && e.type === 'unavailable-id') { p.destroy(); later(() => sit(i + 1, [...taken, i]), ROOM ? 1500 : 20); return; }
     if (['network', 'server-error', 'socket-error', 'socket-closed', 'unavailable-id'].includes(e.type)) { if (!N.peers.size) offline(); else later(() => { if (live() && p.disconnected && !p.destroyed) try { p.reconnect(); } catch { /* next time */ } }, 8000); }
   });
   later(() => { if (!open && live()) offline(); }, 12000);

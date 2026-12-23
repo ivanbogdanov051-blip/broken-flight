@@ -5,6 +5,7 @@ import { G, CELL, HALF, LOT, GR, CHEST_SLOTS, clamp, rand, hyp, r2, newId, store
 import { T, GEO, lootType, rareType, fullHp, geoOf } from './catalog.js';
 import { START, MOST } from './shop.js';
 import { genStructure, COUNT } from './structures.js';
+import { fit } from './host.js';
 
 const W = G.world = {
   pieces: new Map(), keys: new Map(), verts: new Map(), hash: new Map(), frees: new Set(), byGeo: new Map(),
@@ -267,7 +268,7 @@ W.merge = (s, from) => {
 };
 // The save carries a seal, so editing it by hand only breaks it.
 let mine = new Map();                                       // my own pieces survive even if a world I joined does not have them
-W.save = () => { for (const p of W.pieces.values()) if (p.o === G.net.pid) mine.set(p.id, packP(p)); for (const id of mine.keys()) if (W.tomb.has(id)) mine.delete(id); const w = JSON.stringify(W.snapshot(false)); store.set('world', { w, s: G.net.seal(w) }); };
+W.save = () => { for (const p of W.pieces.values()) if (p.o === G.net.pid) mine.set(p.id, packP(p)); for (const id of mine.keys()) if (W.tomb.has(id)) mine.delete(id); const w = JSON.stringify(fit(W.snapshot(false), G.net.pid)); store.set('world', { w, s: G.net.seal(w) }); };
 W.load = () => {
   let s = store.get('world', null); if (!s) return; if (s.w) { if (s.s !== G.net.seal(s.w)) return console.warn('The saved world was changed from outside and is ignored'); s = JSON.parse(s.w); } else if (!G.net.oldPid) return;
   if (s.v === 1) { s.v = 2; for (const a of s.pl || []) { const t = T[a[1]]; if (t) a[6] *= fullHp(t) / t.hp; } }   // saved before walls got stronger

@@ -9,7 +9,8 @@ import { makeActor, dropActor } from './actor.js';
 const W = G.world, B = G.bots = {};
 const NAMES = ['Turbo Tim', 'Lady Crash', 'Boxy', 'NoBrakes', 'Wobbles', 'Jetlag', 'Sir Flops', 'Kaboomer', 'Ramona', 'Dentist', 'Skid', 'Gravity Greg', 'Pixel Pete', 'Mango', 'Oopsie', 'Vaultina'];
 const COLS = ['#ff8a5c', '#7ec8ff', '#ffe066', '#b28dff', '#8fe388', '#ff7fa8', '#f4f1ea', '#5fd6c8', '#d0a070', '#ff5b4a', '#9aa7b5', '#ffb3d9', '#7fa0ff', '#ffa93a', '#c6ff6b', '#e0b0ff'];
-const TALK = { kill: ['get wrecked', 'that was not a landing', 'walls are optional', 'thanks for the loot', 'boom!'], hurt: ['hey!!', 'ow', 'my jetpack!', 'you will regret that', 'rude'], raid: ['knock knock', 'nice base. mine now', 'what is in the box', 'just visiting'], idle: ['anyone seen a golden crown?', 'i believe i can fly', 'building a fortress, brb', 'who put a banana there', 'trade?', 'this jetpack pulls left', 'nice day to hit a tower'], die: ['worth it', 'i saw my life flash', 'lag', 'who built that wall there'] };
+const TALK = { kill: ['gotcha', 'that was not a landing', 'walls are optional', 'thanks for the loot', 'boom!'], hurt: ['hey!!', 'ow', 'my jetpack!', 'not fair', 'rude'], raid: ['knock knock', 'nice base. mine now', 'what is in the box', 'just visiting'], idle: ['anyone seen a golden crown?', 'i believe i can fly', 'building a fortress, brb', 'who put a banana there', 'trade?', 'this jetpack pulls left', 'nice day to hit a tower'], die: ['worth it', 'i saw my life flash', 'lag', 'who built that wall there'] };
+B.names = NAMES; B.talk = Object.values(TALK).flat();
 const say = (a, k) => { if (G.time - (a.talkT || -99) < 14) return; a.talkT = G.time; G.net.rule({ k: 'chat', id: a.id, s: pick(TALK[k]) }); };
 const d3 = (a, b) => hyp(a.x - b.x, a.y - b.y, a.z - b.z);
 

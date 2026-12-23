@@ -1,6 +1,7 @@
 import { G, store, rand, pick } from './g.js';
 Object.assign(G.settings, store.get('settings', {}));
 G.profile = Object.assign({ name: 'Pilot' + (100 + Math.random() * 900 | 0), color: '#ffffff' }, store.get('profile', {}));
+import { metronome } from './host.js';
 import './render.js';
 import './world.js';
 import './guard.js';
@@ -26,9 +27,9 @@ G.onDeath = (a, by, how) => { G.net.toHost({ k: 'kill', by, how }, a); if (a ===
 G.onDisarm = a => { const p = a.pos, t = a.held; if (a === G.me) { if (G.player.letGo()) G.ui.toast('It was knocked out of your hands'); } else if (a.kind === 'bot' && a.inv?.includes(t)) { W.spawnMany([{ t, x: p.x, y: p.y + .6, z: p.z, vx: rand(-6, 6), vy: 6, vz: rand(-6, 6) }], a); a.held = -1; } };
 
 G.startGame = () => {
-  if (G.playing) return; G.profile.name = G.net.cleanName($('name').value || G.profile.name); store.set('profile', G.profile);
+  if (G.playing || !G.ready) return; G.profile.name = G.net.cleanName($('name').value || G.profile.name); store.set('profile', G.profile);
   G.audioStart(); G.playing = true; document.body.classList.add('playing'); $('title').hidden = true; G.player.spawn(); G.ui.net();
-  try { R.r.domElement.requestPointerLock()?.catch?.(() => {}); } catch { /* needs another click */ }
+  G.player.lock();
   if (G.settings.full ?? G.mobile) G.full(true, true);
 };
 
@@ -50,9 +51,7 @@ function frame(now) {
   if (G.drop && G.drop.t > G.time && Math.random() < .5) { const h = rand(0, 60); G.fx.fire(G.drop.x, h, G.drop.z, 0, 4, 0, 2.2, 0xff8a2a, 1.2, 1.2); }
   R.setTime((Date.now() / 1000 % 900) / 900); R.frame(dt, G.focus); R.iconTick(); G.ui.frame(dt); R.govern(dt);
 }
-// A hidden tab gets no animation frames, but if it is the host the world must go on: a worker keeps time.
-const clock = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),50)'], { type: 'text/javascript' })));
-clock.onmessage = () => { if (!document.hidden) return; const now = performance.now(), dt = Math.min((now - last) / 1000, .25); last = now; simulate(dt); for (const it of W.awake) if (it.b.isSleeping()) { it.sl = true; W.awake.delete(it); W.mat(it); (W.slept = W.slept || []).push(it); } else W.mat(it); for (const it of W.items.values()) if (it.sl && it.on && !it.b.isSleeping()) { it.sl = false; W.awake.add(it); } };
+metronome(() => { if (!document.hidden) return; const now = performance.now(), dt = Math.min((now - last) / 1000, .25); last = now; simulate(dt); for (const it of W.awake) if (it.b.isSleeping()) { it.sl = true; W.awake.delete(it); W.mat(it); (W.slept = W.slept || []).push(it); } else W.mat(it); for (const it of W.items.values()) if (it.sl && it.on && !it.b.isSleeping()) { it.sl = false; W.awake.add(it); } });
 
 (async () => {
   const say = s => { $('load').textContent = s; return new Promise(r => setTimeout(r, 30)); };

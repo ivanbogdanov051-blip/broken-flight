@@ -1,4 +1,5 @@
 // Shared game state and small helpers. Every module hangs its public API on G.
+import { keep } from './host.js';
 export const G = {
   VERSION: 6,
   auth: true,            // am I the referee right now (or playing alone)?
@@ -52,6 +53,6 @@ export function hash(str) {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 export const store = {
-  get(k, d) { try { const v = localStorage.getItem('bf_' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('bf_' + k, JSON.stringify(v)); return true; } catch { return false; } },
+  get(k, d) { try { const v = keep.get(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { keep.set(k, JSON.stringify(v)); return true; } catch { return false; } },
 };

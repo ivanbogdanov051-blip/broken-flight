@@ -32,6 +32,10 @@ Then open http://localhost:8080. (Any static file server works. Opening `index.h
 
 Add `?room=anything` to the link for a separate private world.
 
+## IU Arena
+
+`arena/index.html` is the same game packed into one file for IU Arena. It is built from the same sources. `npm run release` builds it and checks both versions; commit the file together with every change to the game. What differs is written down in [ARENA.md](ARENA.md).
+
 ## Controls
 
 | Key | Action |
@@ -143,6 +147,9 @@ Without a server this cannot be perfect. Aim bots and seeing through walls canno
 | `js/combat.js` | Hitting, throwing, explosions, traps |
 | `js/bots.js` | Bot behavior |
 | `js/net.js` | Connections, referee, votes, syncing |
+| `js/host.js` | Storage and timing of an ordinary web page |
+| `js/arena/` | Storage, connection and quick phrases in IU Arena |
+| `qa/` | Tests, started by `npm run release` |
 | `js/guard.js` | Anti-cheat checks |
 | `js/player.js` | Input, camera, inventory, building |
 | `js/view.js` | Hands and held item in first person |
@@ -150,4 +157,4 @@ Without a server this cannot be perfect. Aim bots and seeing through walls canno
 | `js/render.js`, `js/fx.js` | Graphics and particles |
 | `js/install.js`, `sw.js`, `manifest.webmanifest`, `icons/` | Installing as an app, playing without internet |
 
-`lib/` contains bundled copies of [three.js](https://threejs.org) (MIT), [Rapier](https://rapier.rs) (Apache-2.0), [PeerJS](https://peerjs.com) (MIT) and [noble-curves](https://github.com/paulmillr/noble-curves) (MIT). To upgrade them, run `npm install` and `npm run vendor`.
+`lib/` contains bundled copies of [three.js](https://threejs.org) (MIT), [Rapier](https://rapier.rs) (Apache-2.0), [PeerJS](https://peerjs.com) (MIT) and [noble-curves](https://github.com/paulmillr/noble-curves) (MIT). To upgrade them, run `npm install`, `npm run vendor` and `npm run vendor:physics` (the last one turns Rapier into ordinary JavaScript for IU Arena, `lib/rapier-js.js`).

@@ -4,7 +4,11 @@
   "description": "Multiplayer ragdoll jetpack base-building game",
   "scripts": {
     "start": "node scripts/serve.mjs",
-    "vendor": "node scripts/vendor.mjs"
+    "vendor": "node scripts/vendor.mjs",
+    "vendor:physics": "node scripts/vendor-physics.mjs",
+    "build:arena": "node scripts/build-arena.mjs",
+    "check:arena": "node scripts/build-arena.mjs --check",
+    "release": "node scripts/release.mjs"
   },
   "keywords": [],
   "author": "",
@@ -13,8 +17,10 @@
   "devDependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
     "@noble/curves": "^2.5.0",
+    "binaryen": "^134.0.0",
     "esbuild": "^0.28.2",
     "peerjs": "^1.5.5",
+    "playwright": "^1.66.0",
     "puppeteer-core": "^26.0.0",
     "three": "^0.187.0"
   },
